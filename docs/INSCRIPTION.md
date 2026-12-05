@@ -1,106 +1,75 @@
-# The whole game on Bitcoin
+# Hash Atlas as an inscription
 
-Can Hash Atlas be stored as a Bitcoin inscription and played from an explorer? **Yes: in three inscriptions**, each inside a standard transaction, about **523 KB** in all (465 KB in one language). This page says what was measured, what was only read in the documentation, and what has **not** been done: nothing has been inscribed yet.
+The **complete game** includes both languages, its original fonts, effects and all 45 narration files. The older package deliberately omitted those assets; it was a smaller, silent edition and did **not** preserve the complete experience.
 
-## The constraint
+Nothing has been inscribed. Packaging and local tests do not publish a transaction or spend bitcoin.
 
-- An inscription lives in the witness of one transaction. Bitcoin Core relays transactions of up to 400,000 weight units, and a byte of inscription content weighs one unit, so about **390,000 bytes** fit in one standard inscription (ord's own guidance: "390,000 weight units should be safe").
-- Anything larger, up to a whole block (about 3.9 MB), has to be handed to a miner directly.
-- `ord` stores content compressed with brotli (quality 11, 16 MB window) when asked with `--compress`, and explorers serve it with `Content-Encoding: br`, so what counts is the size **after** brotli.
+## Build the complete package without removing quality
 
-## What the game weighs
-
-Measured with `tools/inscribe_pack.py` on version 1.0.0 (run it to get the current figures):
-
-| | Raw | After brotli |
-|---|---|---|
-| The game as one WebAssembly module, both languages | 1.80 MB | 519 KB |
-| Same, Spanish only (`--features only_es`) | 1.62 MB | 459 KB |
-| The page: HTML + painter, input and loader in JavaScript | 13 KB | 4.4 KB |
-
-So the module alone is over the limit of one standard transaction, in either variant. Sounds (0.4 MB), fonts (0.6 MB) and narration (11 MB) are left out: the inscription uses the device's fonts, is silent, and its films run on subtitles.
-
-## How it was made to fit
-
-1. **A browser build with no baggage** ([BUILD-WEB.md](BUILD-WEB.md)). No bindings generator, no JavaScript framework: the module exports plain functions and the page is one small script.
-2. **No interpreter inside the module.** On Android the simulation core runs as WebAssembly inside `wasmi`. In the browser the same core is linked in directly; shipping an interpreter (and the WebAssembly text parser it pulls in) would have roughly doubled the size.
-3. **Built for size**: `opt-level = "z"`, fat LTO, one codegen unit, `panic = "abort"`, symbols stripped (the `web` profile in `Cargo.toml`). `wasm-opt -Oz` was tried: it makes the raw file 10% smaller and the brotli output 2% **larger**, so it is not used.
-4. **One language compiled out** (optional): `only_es` / `only_en` turn the language test into a constant, and the other language's text disappears from the binary. That saves 60 KB after compression.
-5. **Split in two.** The module is cut into two halves, each compressed on its own by `ord` (227 KB and 292 KB), and a 4 KB loader page fetches both by inscription id, joins them and starts the game. This is ordinary recursion: an inscription may read `/content/<id>` of any other.
-
-The alternative, one file with the module embedded as base64, comes to 688 KB after brotli: too big for a standard transaction, fine for a miner who takes it directly.
-
-## What it would cost
-
-Reveal size is roughly a quarter of the content bytes, plus a few hundred virtual bytes per inscription. For the three pieces, both languages:
-
-| Fee rate | Fee |
-|---|---|
-| 0.2 sat/vB | about 26,000 sats |
-| 0.5 sat/vB | about 66,000 sats |
-| 1 sat/vB | about 132,000 sats |
-| 5 sat/vB | about 662,000 sats |
-
-plus the postage of each inscription (10,000 sats by default in `ord`, which you keep). In December 2026 blocks were being mined with minimum rates between 0.12 and 0.14 sat/vB; a large, cheap transaction may wait.
-
-## How to do it
-
-The local packaging and module-loading test have been run. Publishing to Bitcoin or a regtest explorer has not been performed. Run the commands from the repository root; packaging needs Rust with `wasm32-unknown-unknown`, Python 3 and the `brotli` executable on `PATH`. Node is optional for the loading test.
+From the repository root, with Rust's `wasm32-unknown-unknown` target, Python 3 and the `brotli` executable available:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-python3 tools/inscribe_pack.py                 # or --features only_es
-ls out/inscription
-#   chunk-1.bin  chunk-2.bin  loader.html  single.html  REPORT.txt
+python3 tools/inscribe_pack.py --complete
+# out/inscription-complete/single-complete.html
+# out/inscription-complete/single-complete.html.br
+# out/inscription-complete/assets-manifest.json
+# out/inscription-complete/REPORT.txt
+```
+
+`--complete` embeds the original WebAssembly module, five fonts, eight WAV files, 45 OGG recordings, font licences and narration metadata. It keeps both languages. Assets are base64-encoded inside HTML and the complete HTML is compressed with Brotli quality 11 and a 24-bit window. Base64 and Brotli are reversible: no sound is resampled, no recording or language is removed, and the game rules and graphics are unchanged.
+
+The manifest records the original byte length and SHA-256 of every embedded resource. `--wasm path/to/hash_atlas.wasm` can reuse an existing browser module instead of compiling; the caller must supply the ordinary, bilingual web build. Without that option, Cargo builds the module and the tool respects `CARGO_TARGET_DIR`.
+
+For a local preview, serve `single-complete.html` with a normal HTTP server. The `.br` file is the compressed representation; serving it as HTML also requires the `Content-Encoding: br` response header, or decompression first. A ZIP or tar archive is useful for distributing the game, but an explorer will not automatically unpack it into a playable website.
+
+## Complete measurements, 6 December 2026
+
+Measured against the distributed bilingual web module with SHA-256 `db8535c905f95cf090ffff40174c67516c1b7cf20c6252637bf24d5202c2ac4e`. The complete archive contains 65 files, totalling **14,227,163 bytes** before packaging, including 11,369,672 bytes of narration and its metadata. Rebuilds can differ; use the generated report for the current module.
+
+| Lossless representation | Bytes |
+|---|---:|
+| Complete web archive, tar + Brotli 11/window 24 | **12,071,646** |
+| Same tar, XZ 9 extreme | 12,213,136 |
+| Same tar, Zstandard 22/window 27 | 12,214,053 |
+| Same tar, Gzip 9 | 12,581,337 |
+| Individual files in ZIP Deflate 9 | 12,587,340 |
+| Complete playable HTML, before compression | 18,962,947 |
+| Complete playable HTML, Brotli 11/window 24 | **12,424,996** |
+
+Every archive was decompressed and compared with its original bytes. All 62 resources embedded in the complete HTML and its WebAssembly module were also checked byte-for-byte. Brotli was the smallest of these tested archive methods; this is not a claim of a mathematically optimal encoding. The complete HTML alone remains over three times a block's weight limit before transaction overhead, so it cannot be one inscription with these lossless representations.
+
+The complete HTML was locally checked in Chrome in Spanish and English, including fonts, audio decoding/playback, saves and the donation screen. A local test under the explorer's restricted iframe policy correctly reported unavailable persistent storage. This did not involve a real ord server or an on-chain publication.
+
+## Limits: one transaction and one block are different
+
+Bitcoin Core's default standard-transaction limit is **400,000 weight units**, while the consensus block limit is **4,000,000 weight units**. Inscription content contributes witness bytes plus script, envelope and transaction overhead. The ord guide recommends about **390,000 weight units** as a safe inscription target; it is not a promise that any 390,000-byte file fits every transaction.
+
+A reveal that exceeds standard relay policy might require a direct miner arrangement, but that does not remove the block-weight limit. If the compressed content alone exceeds four million bytes, it cannot fit in one Bitcoin transaction, even with a miner's help. Check the generated report instead of relying on historical package sizes.
+
+Sources: [ord wallet guide](https://docs.ordinals.com/guides/wallet.html), [Bitcoin Core transaction policy](https://github.com/bitcoin/bitcoin/blob/master/src/policy/policy.h), [Bitcoin Core consensus limits](https://github.com/bitcoin/bitcoin/blob/master/src/consensus/consensus.h).
+
+## Recursion can preserve the full assets across multiple inscriptions
+
+A complete recursive release would store the module and assets in several inscriptions and use a small HTML entry point to read them through `/content/<id>`. Some individual recordings exceed the standard target and would also need splitting. This avoids requiring everything to fit in one transaction, but it does not remove the total data or its fees.
+
+The complete single-file package does **not** generate or publish that recursive asset layout. Its local browser behaviour must also be distinguished from an explorer's sandbox: storage, opening source links, font/media content policy and downloading or importing saves can be restricted. A frozen on-chain version needs a real explorer/regtest test before publication; local packaging is not that validation.
+
+## Existing reduced recursive package
+
+The old path remains available for explicitly accepting the omissions:
+
+```sh
+python3 tools/inscribe_pack.py                 # bilingual, but without media/fonts
+# optionally: --features only_es or --features only_en (also removes a language)
 node web/test/run.js out/inscription/chunk-*.bin
 ```
 
-Check `REPORT.txt` for the current number and sizes of chunks. `single.html` can be served over HTTP for a local preview without inscription IDs. The generated `loader.html` still contains placeholders until the publishing steps below supply those IDs.
+It creates `chunk-N.bin`, `loader.html`, `single.html` and a size report under `out/inscription/`. The loader contains placeholders for inscription IDs; no publishing happens. `.bin` is used because ord recognises that content type. The chunks are measured with Brotli to target 380,000 compressed bytes per piece by default.
 
-Try it first on a local chain (needs Bitcoin Core 28+ with `-txindex` and `ord`):
+This path preserves game logic and subtitles, but **omits sound effects, narration and original fonts**. Its historical three-inscription totals must not be presented as the size of the complete game. Its `single.html` is likewise the reduced edition.
 
-```sh
-bitcoind -regtest -txindex
-ord --regtest server --decompress              # --decompress: browsers do not accept brotli over plain http
-ord --regtest wallet create
-ord --regtest wallet receive                   # an address
-bitcoin-cli -regtest generatetoaddress 101 <address>
-ord --regtest wallet inscribe --fee-rate 1 --compress --file out/inscription/chunk-1.bin
-ord --regtest wallet inscribe --fee-rate 1 --compress --file out/inscription/chunk-2.bin
-bitcoin-cli -regtest generatetoaddress 1 <address>
-```
+## Fees and permanence
 
-Each command prints an inscription id. Put the two ids into `loader.html` in place of `CHUNK_1_INSCRIPTION_ID` and `CHUNK_2_INSCRIPTION_ID`, in that order, then:
+Fee rates and transaction overhead must be measured at publication time; no current fee quote is included here. Use the actual assembled commit/reveal transactions and a dry run before committing funds. Recursion adds transactions and overhead as well as content.
 
-```sh
-ord --regtest wallet inscribe --fee-rate 1 --compress --file out/inscription/loader.html
-bitcoin-cli -regtest generatetoaddress 1 <address>
-```
-
-and open `http://localhost/inscription/<loader id>` (the sandboxed view an explorer shows) and `http://localhost/content/<loader id>` (the page on its own).
-
-On mainnet the commands are the same without `--regtest`, with a real fee rate, and the ids will be different, so the loader has to be edited again before it is inscribed. Use `--dry-run` first to see the fee.
-
-The `.bin` extension matters: `ord` picks the content type from the file extension and has no entry for `.wasm`. The pieces go in as `application/octet-stream` and the loader instantiates them from the joined bytes.
-
-## What works and what does not, inside an explorer
-
-Explorers show an HTML inscription in `<iframe sandbox="allow-scripts">` with a content security policy that only lets it reach `/content/` and `/r/` on the same host.
-
-| | |
-|---|---|
-| JavaScript, canvas, touch and mouse | work |
-| WebAssembly | works: the policy includes `'unsafe-eval'`, which permits compiling a module from bytes |
-| Fetching the two pieces | works, with relative URLs (`/content/<id>`); never hard-code a host |
-| **Saving progress** | **does not work inside the restricted frame** when `localStorage` is unavailable. The game offers export as text, but rejects imports until it can persist them safely. Opened directly at `/content/<id>` in its own tab, storage may be available; this depends on the host and browser and has not been verified against a real explorer. |
-| Sound, narration, custom fonts | left out to save space |
-| Full screen | refused by the frame; the explorer's preview is a square of at most 576 px, so the game is drawn as a narrow column inside it |
-| Links to sources | blocked by the sandbox (no pop-ups) |
-
-The storage behaviour comes from the web platform's rules for sandboxed frames and from `ord`'s source; it has not been checked in a browser against a real `ord` server. The loading path (two pieces joined and instantiated) is exercised by `web/test/run.js`.
-
-## Is it worth doing?
-
-The package makes it possible to archive a playable version in the chain it describes. It omits sound and can lack persistent saves inside an explorer. The ordinary web and Android builds offer the complete experience; publishing the inscription remains a separate, untested deployment step. Recalculate sizes and fees before considering publication; the figures above are historical estimates.
-
-It also sits on one side of the argument the last chapter tells. The game says so itself: almost everyone who works on Bitcoin considers this kind of data unwanted, and they disagree only about the remedy. A 523 KB inscription pays for its space like everything else.
+A published version cannot be silently patched. Choose a stable release, test saves and long campaigns in the intended viewer, and retain the ordinary Android/web distribution for updates and accessible play. Inscribing an archive does not require issuing a Rune or adding a token to gameplay.

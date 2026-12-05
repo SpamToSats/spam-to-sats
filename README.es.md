@@ -16,7 +16,7 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 |---|---|
 | Android (arm64, Android 8 o superior) | Compilar la APK: [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md) |
 | Web / navegadores de Linux, Windows y macOS | Generar ficheros estáticos: [guía en español](docs/BUILD.es.md#web-y-ordenadores). Probado en Chrome. |
-| iOS | Adaptador web experimental; todavía sin proyecto Xcode ni compilación verificada: [guía en español](docs/BUILD.es.md#ios) |
+| iOS | Adaptador web experimental sin donaciones; prepara sus recursos con `bash ios/build.sh`. Todavía sin proyecto Xcode ni compilación verificada: [guía en español](docs/BUILD.es.md#ios) |
 | Paquete para inscripciones Bitcoin | Generar los fragmentos y el cargador: [guía en español](docs/BUILD.es.md#paquete-para-inscripciones-bitcoin). No se ha inscrito nada. |
 
 **[Cómo compilar cada plataforma, en español](docs/BUILD.es.md):** requisitos, comandos, archivos generados y qué está probado. No hay una aplicación nativa de escritorio; `qa/desktop/` sirve para pruebas JNI y capturas en Linux. La arquitectura y los créditos están en el [README en inglés](README.md).
@@ -31,6 +31,6 @@ bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv
 
 ![QR de donaciones Bitcoin](docs/donation-qr.png)
 
-La misma dirección y el QR están en el juego, en **Más → Donar**. El juego no guarda fondos ni envía pagos: la donación se realiza desde el monedero.
+La misma dirección y el QR están en Android y en el juego web, en **Más → Donar**. La compilación de la app para iOS excluye las donaciones. El juego no guarda fondos ni envía pagos: la donación se realiza desde el monedero.
 
 Es una simulación para aprender. Nada de lo que contiene es consejo financiero, y nada en él mina, guarda ni mueve bitcoin de verdad.

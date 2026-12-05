@@ -5,7 +5,11 @@ Builds the browser module, splits it into pieces that each fit a standard
 transaction once ord has compressed them (brotli, quality 11), and writes a
 small HTML loader that fetches the pieces by inscription id.
 
+    python3 tools/inscribe_pack.py --complete
     python3 tools/inscribe_pack.py [--features only_es|only_en] [--max 380000]
+
+Without --complete this is the reduced, silent package: it omits fonts,
+effects and narration. --complete preserves every asset in one HTML file.
 
 Output, in out/inscription/:
     chunk-N.bin    the module, in order (inscribe each with `--compress`)
@@ -16,14 +20,49 @@ Output, in out/inscription/:
 Needs: cargo with the wasm32-unknown-unknown target, and the `brotli` tool
 (only to measure; ord does the real compression when it inscribes).
 """
-import argparse, base64, os, re, subprocess, sys
+import argparse, base64, hashlib, json, os, re, subprocess, sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "out", "inscription")
 
-def br(data: bytes) -> int:
+def compressed(data: bytes) -> bytes:
     p = subprocess.run(["brotli", "-q", "11", "--lgwin=24", "-c"], input=data, capture_output=True, check=True)
-    return len(p.stdout)
+    return p.stdout
+
+def br(data: bytes) -> int:
+    return len(compressed(data))
+
+def complete_page(wasm: bytes, js: str) -> tuple[str, dict]:
+    """Embed exact asset bytes; only their URLs change, never their encoding."""
+    assets, manifest = {}, {}
+    types = {".ttf": "font/ttf", ".wav": "audio/wav", ".ogg": "audio/ogg", ".txt": "text/plain;charset=utf-8", ".json": "application/json"}
+    for folder in ("fonts", "media", "vo"):
+        for file in sorted((Path(ROOT) / "android/assets" / folder).iterdir()):
+            if not file.is_file():
+                continue
+            data = file.read_bytes()
+            name = f"{folder}/{file.name}"
+            assets[name] = f"data:{types[file.suffix]};base64," + base64.b64encode(data).decode()
+            manifest[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    # Keep the shared host unchanged. Fail if its three resource paths change.
+    for before, after in (
+        ("fetch(cfg.media + n + '.wav')", "fetch(cfg.assets[cfg.media + n + '.wav'])"),
+        ("new Audio(cfg.vo + c.slice(5) + '.ogg')", "new Audio(cfg.assets[cfg.vo + c.slice(5) + '.ogg'])"),
+        ("'url(' + cfg.fonts + f + '.ttf)'", "'url(' + cfg.assets[cfg.fonts + f + '.ttf'] + ')'"),
+    ):
+        if js.count(before) != 1:
+            raise ValueError("Update the complete packager for the changed web host: " + before)
+        js = js.replace(before, after)
+    config = {"wasm": ["data:application/octet-stream;base64," + base64.b64encode(wasm).decode()],
+              "fonts": "fonts/", "media": "media/", "vo": "vo/", "assets": assets}
+    template = (Path(ROOT) / "web/index.html").read_text(encoding="utf-8")
+    template, count = re.subn(r"window\.ATLAS = .*?;", lambda _: "window.ATLAS=" + json.dumps(config, separators=(",", ":")) + ";", template, count=1)
+    if count != 1 or template.count('<script src="atlas.js"></script>') != 1:
+        raise ValueError("Update the complete packager for the changed web page")
+    template = template.replace('<script src="atlas.js"></script>', "<script>\n" + js + "\n</script>")
+    manifest["hash_atlas.wasm"] = {"bytes": len(wasm), "sha256": hashlib.sha256(wasm).hexdigest()}
+    return template, manifest
 
 def squeeze_js(src: str) -> str:
     """Drop comment lines and indentation. Not a minifier: brotli does the rest."""
@@ -46,13 +85,38 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--features", default="", help="only_es or only_en: one language, smaller")
     ap.add_argument("--max", type=int, default=380_000, help="largest piece after brotli (bytes)")
+    ap.add_argument("--complete", action="store_true", help="preserve both languages, fonts, effects and narration; write out/inscription-complete")
+    ap.add_argument("--wasm", type=Path, help="use an existing browser module instead of rebuilding")
     a = ap.parse_args()
+    if a.complete and a.features:
+        ap.error("--complete does not remove languages or enable platform-specific features")
     cmd = ["cargo", "build", "--profile", "web", "--target", "wasm32-unknown-unknown", "--lib"]
     if a.features:
         cmd += ["--features", a.features]
-    subprocess.run(cmd, cwd=ROOT, check=True)
-    wasm = open(os.path.join(ROOT, "target", "wasm32-unknown-unknown", "web", "hash_atlas.wasm"), "rb").read()
+    if a.wasm is None:
+        subprocess.run(cmd, cwd=ROOT, check=True)
+    target = Path(os.environ.get("CARGO_TARGET_DIR", os.path.join(ROOT, "target")))
+    if not target.is_absolute():
+        target = Path(ROOT) / target
+    wasm = (a.wasm or target / "wasm32-unknown-unknown/web/hash_atlas.wasm").read_bytes()
     js = squeeze_js(open(os.path.join(ROOT, "web", "atlas.js"), encoding="utf-8").read())
+    if a.complete:
+        full, manifest = complete_page(wasm, js)
+        data = full.encode()
+        packed = compressed(data)
+        out = Path(ROOT) / "out/inscription-complete"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "single-complete.html").write_bytes(data)
+        (out / "single-complete.html.br").write_bytes(packed)
+        (out / "assets-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        report = (f"Complete game: both languages, {len(manifest) - 1} original assets and WebAssembly.\n"
+                  f"HTML: {len(data):,} bytes; Brotli quality 11/window 24: {len(packed):,} bytes.\n"
+                  "Brotli bytes are a content measurement, not the weight of a signed transaction.\n"
+                  "No assets were re-encoded. See assets-manifest.json for byte counts and SHA-256.\n"
+                  "This is a local package, not an inscription. Explorer storage/CSP restrictions still apply.\n")
+        (out / "REPORT.txt").write_text(report)
+        sys.stdout.write(report)
+        return
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
         os.remove(os.path.join(OUT, f))
@@ -83,7 +147,8 @@ def main():
         # ord's rule of thumb: content bytes / 4, plus the commit and reveal overhead of each inscription.
         return int((nbytes * 1.0058 / 4 + 300 * pieces) * rate)
     lines = [
-        f"Hash Atlas for an inscription ({a.features or 'both languages'})",
+        f"Hash Atlas reduced inscription package ({a.features or 'both languages'})",
+        "WARNING: no custom fonts, sound effects or narration; use --complete to preserve them.",
         "",
         f"module (wasm), raw            {len(wasm):>9,} bytes",
         f"module, brotli, in one piece  {whole:>9,} bytes   (over the ~390,000 a standard transaction carries: {'yes' if whole > 390_000 else 'no'})",

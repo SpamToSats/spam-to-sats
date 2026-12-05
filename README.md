@@ -18,7 +18,7 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 |---|---|
 | Android (arm64, Android 8+) | Build the APK: [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md) |
 | Web / Linux, Windows and macOS browsers | Build static files: [docs/BUILD-WEB.md](docs/BUILD-WEB.md). Tested in Chrome. |
-| iOS | Experimental web-view wrapper; no Xcode project or verified iOS build yet: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
+| iOS | Experimental web-view wrapper without donations; prepare its resources with `bash ios/build.sh`. No Xcode project or verified iOS build yet: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
 | Bitcoin inscription package | Build the module chunks and loader: [docs/INSCRIPTION.md](docs/INSCRIPTION.md). Nothing has been inscribed. |
 
 For all commands, prerequisites and the status of each platform in Spanish, see [docs/BUILD.es.md](docs/BUILD.es.md). There is no native desktop application; `qa/desktop/` is a Linux JNI test and screenshot tool.
@@ -56,7 +56,7 @@ bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv
 
 ![Bitcoin donation QR](docs/donation-qr.png)
 
-The same address and QR are available in the game under **More → Donate**. The game does not hold funds or send payments; the wallet handles the donation.
+The same address and QR are available in Android and the web game under **More → Donate**. The iOS app build excludes donations. The game does not hold funds or send payments; the wallet handles the donation.
 
 To change the donation destination, edit `DONATION_BTC` in `src/data.rs`, update the address in both README files, then regenerate and check the QR:
 

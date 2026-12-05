@@ -16,6 +16,8 @@ jni = "0.21"
 wasmi = "0.46"
 
 [features]
+# The WKWebView app uses a separate WebAssembly build without donations.
+ios_app = []
 # One-language builds for when every byte counts (an inscription): the other
 # language's text is left out of the binary.
 only_es = []

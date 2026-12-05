@@ -81,11 +81,13 @@ El script también contempla Linux arm64 con herramientas nativas adecuadas. Sus
 
 No se genera una IPA con los scripts de este repositorio. Existe un adaptador en [`ios/HashAtlas/GameViewController.swift`](../ios/HashAtlas/GameViewController.swift) que intenta cargar la versión web dentro de `WKWebView` mediante el esquema local `atlas://`.
 
-1. Compila `out/web/` con las instrucciones web anteriores.
+1. Con Rust y el destino `wasm32-unknown-unknown` instalados, ejecuta `bash ios/build.sh` desde la raíz del repositorio. Los recursos para iOS se generan en `out/ios/web/`.
 2. En un Mac con Xcode, crea un proyecto de aplicación iOS en Swift.
-3. Añade la carpeta `out/web/` al bundle conservando su estructura y su nombre `web`.
+3. Añade la carpeta `web` de `out/ios/web/` al bundle como **folder reference**, conservando su estructura y su nombre `web`. Si ya habías añadido `out/web/`, sustituye esa referencia por la carpeta de iOS.
 4. Añade `GameViewController.swift` y configúralo como controlador inicial.
 5. Configura la firma y el destino iOS, compila y prueba primero en simulador y después en dispositivo.
+
+El script activa la opción de compilación Rust `ios_app`: la dirección, el QR, el botón de donaciones y sus acciones quedan excluidos del módulo WASM para iOS. Android y la web normal (`out/web/`) conservan las donaciones, incluso al abrir esa web en Safari.
 
 Es un punto de partida sin verificar, no un port terminado. Hay que comprobar arranque de WASM, audio, guardado/importación/exportación, enlaces externos y áreas seguras de la pantalla. El repositorio no contiene un `.xcodeproj`, una configuración de firma Apple ni una IPA. Los detalles de integración están en [BUILD-IOS.md](BUILD-IOS.md). También se puede abrir la versión alojada por HTTPS en Safari, cuyo comportamiento no se ha probado aquí.
 
@@ -97,11 +99,15 @@ Necesitas Rust con el destino WASM, Python 3 y el ejecutable `brotli` en `PATH`.
 rustup target add wasm32-unknown-unknown
 python3 tools/inscribe_pack.py
 node web/test/run.js out/inscription/chunk-*.bin
+# Juego completo: conserva idiomas, voces, sonidos y fuentes originales.
+python3 tools/inscribe_pack.py --complete
 ```
 
 El resultado aparece en `out/inscription/`: `chunk-N.bin`, `loader.html`, `single.html` y `REPORT.txt`. El informe indica cuántos fragmentos produjo esta compilación y sus tamaños. El paquete elimina fuentes y audio para reducir el tamaño.
 
-Para comprobar `single.html`, sirve la carpeta por HTTP. `loader.html` conserva marcadores para los identificadores de inscripción: no funcionará en un explorador hasta sustituirlos por los identificadores reales. Empaquetar no publica nada ni gasta bitcoin. Las instrucciones posteriores para una cadena local están en [INSCRIPTION.md](INSCRIPTION.md); no se ha ejecutado ese despliegue.
+La opción `--complete` genera aparte `out/inscription-complete/`, con el HTML autocontenido, su versión comprimida con Brotli y un manifiesto de los recursos originales. No recorta contenido ni calidad; el informe mide si cabe, sin garantizarlo. Un archivo completo puede necesitar varias inscripciones enlazadas, cuyo empaquetado aún no genera esta opción.
+
+Para comprobar cualquiera de los HTML, sirve su carpeta por HTTP. El `loader.html` reducido conserva marcadores para los identificadores de inscripción: no funcionará en un explorador hasta sustituirlos por los identificadores reales. Empaquetar no publica nada ni gasta bitcoin. Los límites y las diferencias entre ambas variantes están en [INSCRIPTION.md](INSCRIPTION.md); no se ha probado el despliegue en un explorador real.
 
 ## Pruebas y capturas en escritorio
 

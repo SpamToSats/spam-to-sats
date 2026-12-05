@@ -1,7 +1,7 @@
-// Hash Atlas for iOS: the web build (out/web) inside a WKWebView.
+// Hash Atlas for iOS: the donation-free build (out/ios/web) inside a WKWebView.
 //
 // Not built or run by the author (no Mac at hand). See docs/BUILD-IOS.md.
-// The bundle must contain the folder "web" as a folder reference.
+// Run bash ios/build.sh; add out/ios/web as a folder reference named "web".
 
 import UIKit
 import WebKit

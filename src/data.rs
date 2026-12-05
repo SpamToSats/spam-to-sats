@@ -19,7 +19,10 @@ impl L {
 }
 /// Bitcoin address for donations to the author. Empty: the game shows no
 /// donation entry at all.
+#[cfg(not(feature = "ios_app"))]
 pub const DONATION_BTC: &str = "bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv";
+#[cfg(feature = "ios_app")]
+pub const DONATION_BTC: &str = "";
 
 #[cfg(not(any(feature = "only_es", feature = "only_en")))]
 macro_rules! l {

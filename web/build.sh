@@ -9,10 +9,17 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"; root="$here/.."
 cd "$root"
 [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
+case "${1:-}" in
+  "") out="$root/out/web" ;;
+  --ios)
+    out="$root/out/ios/web"
+    ATLAS_FEATURES="${ATLAS_FEATURES:+$ATLAS_FEATURES,}ios_app"
+    ;;
+  *) echo "usage: bash web/build.sh [--ios]" >&2; exit 2 ;;
+esac
 cargo build --profile web --target wasm32-unknown-unknown --lib ${ATLAS_FEATURES:+--features "$ATLAS_FEATURES"}
-out="$root/out/web"
 rm -rf "$out"; mkdir -p "$out/fonts" "$out/media" "$out/vo"
-cp target/wasm32-unknown-unknown/web/hash_atlas.wasm "$out/"
+cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/web/hash_atlas.wasm" "$out/"
 cp web/index.html web/atlas.js "$out/"
 cp android/assets/fonts/*.ttf android/assets/fonts/OFL-*.txt "$out/fonts/"
 cp android/assets/media/*.wav "$out/media/"

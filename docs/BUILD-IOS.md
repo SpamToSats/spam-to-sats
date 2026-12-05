@@ -8,12 +8,14 @@ There is no native iOS port or Xcode project in this repository. There is an exp
 
 - A Mac with Xcode and the iOS SDK for your intended target.
 - The signing configuration required by Xcode for the device or distribution method you choose.
-- The web build: `bash web/build.sh` on any machine, then copy `out/web/` to the Mac.
+- Rust with the `wasm32-unknown-unknown` target to prepare the iOS resources: run `bash ios/build.sh` from the repository root, then copy `out/ios/web/` to the Mac.
+
+The iOS build enables the Rust feature `ios_app`, which excludes the donation address, QR, menu entry and actions from its WebAssembly module. Use `out/ios/web/` for the app bundle. The ordinary `out/web/` build and Android keep donations; opening the ordinary web version in Safari also keeps them.
 
 ## Steps
 
 1. In Xcode: **File → New → Project → iOS → App**. Interface: *Storyboard* (or SwiftUI, it does not matter), language: Swift. Name it `HashAtlas`.
-2. Drag the `out/web` folder into the project navigator. Choose **Create folder references** (the folder icon turns blue) so the folder structure is kept, and tick the app target.
+2. Drag the `web` folder from `out/ios/web/` into the project navigator. Choose **Create folder references** (the folder icon turns blue), keep its name **web** and its folder structure, and tick the app target. If the project already bundles the ordinary `out/web/`, replace that reference with this iOS folder.
 3. Replace the generated view controller with [`ios/HashAtlas/GameViewController.swift`](../ios/HashAtlas/GameViewController.swift) and make it the root view controller (in `SceneDelegate`, or set the storyboard's initial controller class to `GameViewController`).
 4. In the target's **General** tab: lock the orientation to Portrait, and set *Status Bar Style* to hidden if you want the full screen.
 5. Configure signing and the iOS deployment target, then build and test in the simulator and on a device. The steps above have not been verified in Xcode.

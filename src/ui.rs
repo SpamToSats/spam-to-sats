@@ -118,6 +118,7 @@ pub fn render(g: &mut Game, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
         s.hits.clear();
         halving_card(g, &mut s, h, now);
     }
+    #[cfg(not(feature = "ios_app"))]
     if g.donate_open && !DONATION_BTC.is_empty() {
         s.hits.clear();
         donate_card(g, &mut s, h);
@@ -705,15 +706,19 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             g.goal_flash = now;
             "click".into()
         }
+        #[cfg(not(feature = "ios_app"))]
         "donate" => {
             g.donate_open = !DONATION_BTC.is_empty();
             "click".into()
         }
+        #[cfg(not(feature = "ios_app"))]
         "donate:ok" => {
             g.donate_open = false;
             "click".into()
         }
+        #[cfg(not(feature = "ios_app"))]
         "donate:copy" => format!("copy:{DONATION_BTC}"),
+        #[cfg(not(feature = "ios_app"))]
         "donate:pay" => format!("url:bitcoin:{DONATION_BTC}"),
         "mature:open" => {
             g.mature_open = true;
@@ -1155,6 +1160,7 @@ pub fn back(g: &mut Game, now: i64) -> (bool, String) {
 }
 
 /// The author's donation address: to copy, or to open in a wallet.
+#[cfg(not(feature = "ios_app"))]
 fn donate_card(g: &mut Game, s: &mut Scene, h: f32) {
     let en = g.en();
     let text = if en {
