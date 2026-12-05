@@ -1,0 +1,132 @@
+# Compilar Hash Atlas por plataforma
+
+Ejecuta los comandos desde la raíz del repositorio, donde está `Cargo.toml`. Usa una instalación de Rust con `cargo` y `rustup` disponibles. Los scripts leen `target/` y `core/target/`: conserva esas rutas predeterminadas de Cargo.
+
+| Destino | Qué genera el repositorio | Estado comprobado |
+|---|---|---|
+| Android arm64, Android 8 o superior | APK firmada | Compilada en Linux x86-64; firma y JNI verificados. Sin prueba en un teléfono físico. |
+| Navegador, también en ordenadores | WebAssembly, JavaScript y archivos estáticos | Compilada en Linux; campaña completa comprobada en Chrome. |
+| iOS | Un controlador Swift para alojar la web en `WKWebView` | Experimental: no hay proyecto Xcode completo ni compilación iOS verificada. |
+| Inscripción Bitcoin | Fragmentos del módulo y cargador HTML | Empaquetado y carga comprobados localmente. No publicado en Bitcoin ni probado en un explorador real. |
+| Escritorio nativo | Herramientas de pruebas JNI y capturas | QA en Linux; no es una aplicación de escritorio distribuible. |
+
+## Web y ordenadores
+
+Necesitas Rust, Bash y las utilidades habituales de una consola Linux. Para el servidor de ejemplo, Python 3. Node solo se necesita para la prueba opcional. En Windows puedes utilizar un entorno Linux como WSL; no se incluye un script nativo de PowerShell. La ejecución desde macOS y otros navegadores no se ha verificado en esta revisión.
+
+```sh
+rustup target add wasm32-unknown-unknown
+bash web/build.sh
+python3 -m http.server -d out/web 8080
+```
+
+Abre `http://localhost:8080`. El resultado está en `out/web/`; no abras `index.html` mediante `file://`. Para alojarlo en una web, sirve toda esa carpeta por HTTP/HTTPS, manteniendo juntos `atlas.js` y `hash_atlas.wasm`.
+
+Prueba opcional del host JavaScript y el módulo:
+
+```sh
+node web/test/run.js out/web/hash_atlas.wasm
+```
+
+Para compilar solo un idioma:
+
+```sh
+ATLAS_FEATURES=only_es bash web/build.sh
+# O, para inglés:
+ATLAS_FEATURES=only_en bash web/build.sh
+```
+
+El navegador ejecuta el mismo juego Rust compilado a WebAssembly; la APK no se convierte ni se emula. JavaScript dibuja sus pantallas en un canvas, recibe los toques y guarda la partida en `localStorage`. El juego ofrece exportación manual; si el navegador impide guardar, muestra un aviso y rechaza importaciones hasta que el almacenamiento funcione. Más detalles en [BUILD-WEB.md](BUILD-WEB.md).
+
+## Android
+
+La compilación completa está comprobada en Linux x86-64. Necesitas:
+
+- Rust con los destinos `aarch64-linux-android` y `wasm32-unknown-unknown`.
+- JDK 17 o superior: `java`, `javac` y `keytool` en `PATH`.
+- Android NDK r27c, SDK plataformas 35 y 30, y build-tools 35.0.0.
+- `clang`, `ld.lld`, `aapt`, `zipalign` y `zip`. En Linux x86-64 se pueden usar los binarios del NDK y de build-tools que aparecen en el ejemplo.
+
+Sustituye las dos rutas de ejemplo por tu SDK y tu carpeta privada de firma:
+
+```sh
+rustup target add aarch64-linux-android wasm32-unknown-unknown
+export ATLAS_SDK="/ruta/al/Android/Sdk"
+export ATLAS_NDK="$ATLAS_SDK/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64"
+export ATLAS_JAR_JAVAC="$ATLAS_SDK/platforms/android-35/android.jar"
+export ATLAS_JAR_AAPT="$ATLAS_SDK/platforms/android-30/android.jar"
+export ATLAS_D8="$ATLAS_SDK/build-tools/35.0.0/lib/d8.jar"
+export ATLAS_APKSIGNER="$ATLAS_SDK/build-tools/35.0.0/lib/apksigner.jar"
+export PATH="$ATLAS_NDK/bin:$ATLAS_SDK/build-tools/35.0.0:$PATH"
+export ATLAS_KEYDIR="/ruta/privada/fuera-del-repositorio"
+bash build.sh
+```
+
+El resultado es `out/Hash-Atlas-<version>.apk`; el nombre toma `versionName` de `android/AndroidManifest.xml`. Aumenta `versionCode` al distribuir una actualización. El script compila el núcleo, ejecuta pruebas, genera la biblioteca arm64, compila Java, crea el DEX, empaqueta y firma. No usa Gradle.
+
+Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe contener **la misma clave original**: `hash-atlas-2.jks`, alias `atlas2`, y el archivo `password`. Si no encuentra la clave, el script genera una nueva y esa APK no podrá actualizar la instalación original. Las claves y contraseñas no se incluyen en Git ni en los entregables públicos.
+
+Comprobar e instalar la APK generada:
+
+```sh
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Hash-Atlas-1.0.0.apk
+adb install -r out/Hash-Atlas-1.0.0.apk
+```
+
+`adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.
+
+El script también contempla Linux arm64 con herramientas nativas adecuadas. Sus rutas de runtime y archivos `.so` son específicas de Linux: no se afirma compatibilidad directa con una consola macOS o Windows. Guía completa en [BUILD-ANDROID.md](BUILD-ANDROID.md).
+
+## iOS
+
+No se genera una IPA con los scripts de este repositorio. Existe un adaptador en [`ios/HashAtlas/GameViewController.swift`](../ios/HashAtlas/GameViewController.swift) que intenta cargar la versión web dentro de `WKWebView` mediante el esquema local `atlas://`.
+
+1. Compila `out/web/` con las instrucciones web anteriores.
+2. En un Mac con Xcode, crea un proyecto de aplicación iOS en Swift.
+3. Añade la carpeta `out/web/` al bundle conservando su estructura y su nombre `web`.
+4. Añade `GameViewController.swift` y configúralo como controlador inicial.
+5. Configura la firma y el destino iOS, compila y prueba primero en simulador y después en dispositivo.
+
+Es un punto de partida sin verificar, no un port terminado. Hay que comprobar arranque de WASM, audio, guardado/importación/exportación, enlaces externos y áreas seguras de la pantalla. El repositorio no contiene un `.xcodeproj`, una configuración de firma Apple ni una IPA. Los detalles de integración están en [BUILD-IOS.md](BUILD-IOS.md). También se puede abrir la versión alojada por HTTPS en Safari, cuyo comportamiento no se ha probado aquí.
+
+## Paquete para inscripciones Bitcoin
+
+Necesitas Rust con el destino WASM, Python 3 y el ejecutable `brotli` en `PATH`. Estos comandos solo generan archivos locales:
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 tools/inscribe_pack.py
+node web/test/run.js out/inscription/chunk-*.bin
+```
+
+El resultado aparece en `out/inscription/`: `chunk-N.bin`, `loader.html`, `single.html` y `REPORT.txt`. El informe indica cuántos fragmentos produjo esta compilación y sus tamaños. El paquete elimina fuentes y audio para reducir el tamaño.
+
+Para comprobar `single.html`, sirve la carpeta por HTTP. `loader.html` conserva marcadores para los identificadores de inscripción: no funcionará en un explorador hasta sustituirlos por los identificadores reales. Empaquetar no publica nada ni gasta bitcoin. Las instrucciones posteriores para una cadena local están en [INSCRIPTION.md](INSCRIPTION.md); no se ha ejecutado ese despliegue.
+
+## Pruebas y capturas en escritorio
+
+Estas herramientas de desarrollo están verificadas en Linux y necesitan Rust, JDK 17 o superior y las dependencias de dibujo Java del sistema. No crean un juego nativo instalable para Windows, macOS o Linux.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --manifest-path core/Cargo.toml --release --target wasm32-unknown-unknown
+cp core/target/wasm32-unknown-unknown/release/atlas_core.wasm android/assets/core.wasm
+cargo test --manifest-path core/Cargo.toml --release -- --test-threads=1
+cargo test --release --lib --tests -- --test-threads=1
+python3 qa/test_java_build.py
+bash qa/desktop/run.sh es
+```
+
+La última orden ejecuta JNI y genera capturas en `out/previews/`. Para jugar en un ordenador, usa la versión web.
+
+## Cambiar la dirección y el QR de donaciones
+
+Edita `DONATION_BTC` en `src/data.rs` y actualiza la dirección escrita en ambos README. Después regenera y comprueba el QR desde la raíz del repositorio:
+
+```sh
+python3 -m pip install 'qrcode[pil]'  # solo para la herramienta de mantenimiento del QR
+python3 tools/donation_qr.py
+python3 tools/donation_qr.py --check
+```
+
+Versiona los dos archivos generados, `src/donation_qr.rs` y `docs/donation-qr.png`, junto con el cambio de dirección. Las compilaciones normales usan esos archivos y no necesitan los paquetes Python del QR. El código contiene `bitcoin:<dirección>` sin importe, siguiendo el [formato URI de BIP 321](https://bips.dev/321/).

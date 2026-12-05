@@ -52,7 +52,7 @@ fn info_height(g: &Game, id: &str) -> f32 {
 }
 
 pub fn research_ready(g: &mut Game) -> bool {
-    RESEARCH.iter().any(|r| r.era == g.s.era && !g.has(r.id) && g.research_req_met(r) && g.s.wallet >= g.research_cost(r))
+    RESEARCH.iter().any(|r| r.era <= g.s.era && !g.has(r.id) && g.research_req_met(r) && g.s.wallet >= g.research_cost(r))
 }
 pub fn something_affordable(g: &mut Game) -> bool {
     if g.kind() != Kind::Main {
@@ -333,9 +333,10 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
 pub fn research(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     let en = g.en();
     let mut y = title(s, if en { "NOTEBOOK" } else { "CUADERNO" }, if en { "Research" } else { "Investigación" });
-    y = s.para(X + 2.0, y + 4.0, 11.5, 16.0, 54, 3, SOFT, if en { "Each project says what unlocks it and exactly what it does. Lab projects are free; mainnet ones cost BTC." } else { "Cada proyecto indica qué lo desbloquea y qué hace exactamente. En el laboratorio son gratis; en mainnet cuestan BTC." }) + 4.0;
+    y = s.para(X + 2.0, y + 4.0, 11.5, 16.0, 54, 4, SOFT, if en { "Each project says what unlocks it and exactly what it does. Lab projects are free; mainnet ones cost BTC. Unfinished projects from earlier eras remain available." } else { "Cada proyecto indica qué lo desbloquea y qué hace exactamente. En el laboratorio son gratis; en mainnet cuestan BTC. Los proyectos pendientes de eras anteriores siguen disponibles." }) + 4.0;
     let era = g.s.era;
     let mut list: Vec<&ResearchDef> = RESEARCH.iter().filter(|r| r.era == era).collect();
+    let pending: Vec<&ResearchDef> = RESEARCH.iter().filter(|r| r.era < era && !g.has(r.id)).collect();
     let earlier: Vec<&ResearchDef> = RESEARCH.iter().filter(|r| r.era < era && g.has(r.id)).collect();
     if list.is_empty() {
         s.card(X, y, WW, 56.0, DIM);
@@ -343,7 +344,12 @@ pub fn research(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         y += 66.0;
     }
     list.sort_by_key(|r| g.has(r.id));
-    for r in list {
+    let mut past_section = false;
+    for r in list.into_iter().chain(pending) {
+        if r.era < era && !past_section {
+            y = section(s, y, if en { "UNFINISHED FROM EARLIER ERAS" } else { "PENDIENTES DE ERAS ANTERIORES" });
+            past_section = true;
+        }
         let done = g.has(r.id);
         let met = g.research_req_met(r);
         let cost = g.research_cost(r);
@@ -875,15 +881,21 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     let (yes, no) = if en { ("ON", "OFF") } else { ("SÍ", "NO") };
     let v = |b: bool| if b { yes } else { no };
     y = toggle_row(s, y, if en { "Sound effects" } else { "Efectos de sonido" }, v(!g.p.muted), !g.p.muted, "audio");
-    y = toggle_row(s, y, if en { "Room tone (fans, machines)" } else { "Sonido de la sala (ventiladores)" }, v(g.p.ambient), g.p.ambient, "ambient");
+    if cfg!(not(target_arch = "wasm32")) {
+        y = toggle_row(s, y, if en { "Room tone (fans, machines)" } else { "Sonido de la sala (ventiladores)" }, v(g.p.ambient), g.p.ambient, "ambient");
+    }
     y = toggle_row(s, y, if en { "Play chapter films by themselves" } else { "Vídeo automático al empezar capítulo" }, v(g.p.autofilm), g.p.autofilm, "autofilm");
     y = toggle_row(s, y, if en { "Cinematic narration" } else { "Narración de cinemáticas" }, v(g.p.voice), g.p.voice, "voice");
-    y = toggle_row(s, y, if en { "Vibration on taps" } else { "Vibración al tocar" }, v(g.p.haptics), g.p.haptics, "haptics");
-    y = toggle_row(s, y, if en { "Keep the screen awake" } else { "Mantener la pantalla encendida" }, v(g.p.awake), g.p.awake, "awake");
-    y = toggle_row(s, y, if en { "Full screen" } else { "Pantalla completa" }, v(g.p.fullscreen), g.p.fullscreen, "fullscreen");
+    if cfg!(not(target_arch = "wasm32")) {
+        y = toggle_row(s, y, if en { "Vibration on taps" } else { "Vibración al tocar" }, v(g.p.haptics), g.p.haptics, "haptics");
+        y = toggle_row(s, y, if en { "Keep the screen awake" } else { "Mantener la pantalla encendida" }, v(g.p.awake), g.p.awake, "awake");
+        y = toggle_row(s, y, if en { "Full screen" } else { "Pantalla completa" }, v(g.p.fullscreen), g.p.fullscreen, "fullscreen");
+    }
     y = toggle_row(s, y, if en { "Reduced motion" } else { "Movimiento reducido" }, v(g.p.reduced), g.p.reduced, "motion");
     y += 4.0;
-    y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 9, DIM, if en { "With the game closed, your phone tells you when the node goes down, miners stop or the power is cut, unless a watchdog deals with it. If no alert ever arrives, allow notifications for Hash Atlas in Android's settings." } else { "Con el juego cerrado, el móvil te avisa cuando se cae el nodo, se paran mineros o hay un apagón, salvo que un watchdog lo resuelva. Si no te llega ningún aviso, permite las notificaciones de Hash Atlas en los ajustes de Android." }) + 8.0;
+    if cfg!(not(target_arch = "wasm32")) {
+        y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 9, DIM, if en { "With the game closed, your phone tells you when the node goes down, miners stop or the power is cut, unless a watchdog deals with it. If no alert ever arrives, allow notifications for Hash Atlas in Android's settings." } else { "Con el juego cerrado, el móvil te avisa cuando se cae el nodo, se paran mineros o hay un apagón, salvo que un watchdog lo resuelva. Si no te llega ningún aviso, permite las notificaciones de Hash Atlas en los ajustes de Android." }) + 8.0;
+    }
     s.button(X, y, WW / 2.0 - 4.0, 44.0, if en { "Export save" } else { "Exportar partida" }, "export", Btn::Plain);
     s.button(X + WW / 2.0 + 4.0, y, WW / 2.0 - 4.0, 44.0, if en { "Import save" } else { "Importar partida" }, "import", Btn::Plain);
     y += 54.0;

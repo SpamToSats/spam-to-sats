@@ -1154,7 +1154,6 @@ pub fn back(g: &mut Game, now: i64) -> (bool, String) {
     }
 }
 
-/// A halving, told like the other notable blocks: what changed and why.
 /// The author's donation address: to copy, or to open in a wallet.
 fn donate_card(g: &mut Game, s: &mut Scene, h: f32) {
     let en = g.en();
@@ -1167,8 +1166,12 @@ fn donate_card(g: &mut Game, s: &mut Scene, h: f32) {
     // The address in rows of 22 characters, so it can be read and checked.
     let chars: Vec<char> = DONATION_BTC.chars().collect();
     let rows: Vec<String> = chars.chunks(22).map(|c| c.iter().collect()).collect();
-    let ph = 96.0 + lines.len() as f32 * 17.0 + 22.0 + rows.len() as f32 * 20.0 + 26.0 + 3.0 * 50.0 + 10.0;
-    let y = ((h - ph) / 2.0).max(40.0);
+    // Hide a stale QR if the address is edited without regenerating its matrix.
+    let show_qr = crate::donation_qr::ADDRESS == DONATION_BTC;
+    let qr_size = (crate::donation_qr::SIZE + 8) as f32 * 4.0;
+    let qr_space = if show_qr { qr_size + 12.0 } else { 0.0 };
+    let ph = 96.0 + lines.len() as f32 * 17.0 + 22.0 + rows.len() as f32 * 20.0 + 26.0 + 3.0 * 50.0 + 10.0 + qr_space;
+    let y = ((h - ph) / 2.0).floor().max(12.0);
     s.rect(0.0, 0.0, W, h, 0.0, "#EA050709");
     s.rect(18.0, y + 4.0, W - 36.0, ph, 14.0, "#03050A");
     s.rect(18.0, y, W - 36.0, ph, 14.0, "#0D1522");
@@ -1181,6 +1184,18 @@ fn donate_card(g: &mut Game, s: &mut Scene, h: f32) {
         yy += 17.0;
     }
     yy += 8.0;
+    if show_qr {
+        let x = (W - qr_size) / 2.0;
+        s.rect(x, yy, qr_size, qr_size, 0.0, "#FFFFFF");
+        for (row, bits) in crate::donation_qr::ROWS.iter().enumerate() {
+            for col in 0..crate::donation_qr::SIZE {
+                if bits & (1u64 << col) != 0 {
+                    s.rect(x + (col + 4) as f32 * 4.0, yy + (row + 4) as f32 * 4.0, 4.0, 4.0, 0.0, "#000000");
+                }
+            }
+        }
+        yy += qr_space;
+    }
     s.rect(34.0, yy, W - 68.0, rows.len() as f32 * 20.0 + 14.0, 8.0, "#0A111C");
     s.stroke_rect(34.5, yy + 0.5, W - 69.0, rows.len() as f32 * 20.0 + 13.0, 8.0, 1.0, "#2B3B56");
     for (k, r) in rows.iter().enumerate() {

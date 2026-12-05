@@ -2,14 +2,16 @@
 
 The result is a signed APK for arm64 devices running Android 8.0 (API 26) or later: `out/Hash-Atlas-<version>.apk`.
 
-There is no Gradle project. `build.sh` calls the tools directly: `cargo`, `javac`, `d8`, `aapt`, `zipalign`, `apksigner`. It was written to run on an **arm64 Linux host** (it is developed on a phone, in Ubuntu under Termux/proot), where Google's x86-64 SDK binaries do not run; it works the same on an x86-64 Linux or macOS machine once the paths point at a normal SDK.
+There is no Gradle project. `build.sh` calls the tools directly: `cargo`, `javac`, `d8`, `aapt`, `zipalign`, `apksigner`. The complete build, JNI smoke test and APK signature verification have been run on **x86-64 Linux**. The script also accommodates an arm64 Linux host with matching native tools, such as Ubuntu under Termux/proot. The resulting APK has not been tested on a physical phone during this verification.
+
+The script is Linux-oriented: it refers to Linux NDK runtime directories and `.so` files. Native macOS and Windows builds are not verified and need script changes or a Linux environment. See [the Spanish platform guide](BUILD.es.md) for an overview.
 
 ## What you need
 
 | Tool | Notes |
 |---|---|
 | Rust (stable) | with targets `aarch64-linux-android` and `wasm32-unknown-unknown`: `rustup target add aarch64-linux-android wasm32-unknown-unknown` |
-| Android NDK r27c or newer | only its sysroot and clang runtime are used; the linker is your system `clang` + `lld` |
+| Android NDK r27c | its sysroot and clang runtime are used; provide `clang` and `ld.lld` on `PATH` (the NDK binaries work on x86-64 Linux) |
 | JDK 17 or newer | `javac`, `java`, `keytool` |
 | Android build-tools 35 | `lib/d8.jar` and `lib/apksigner.jar` (pure Java, they run anywhere) |
 | `android.jar` | API 35 for `javac`; any older one (API 30 works) for `aapt` v1 |
@@ -29,16 +31,24 @@ There is no Gradle project. `build.sh` calls the tools directly: `cargo`, `javac
 | `ATLAS_KEYDIR` | where the signing key lives [`../hash-atlas-2-keys`, outside the repository] |
 | `ATLAS_SKIP_TESTS=1` | skip the test stage |
 
-With a standard SDK installed by Android Studio, for example:
+Run from the repository root. With SDK platforms 35 and 30, build-tools 35.0.0 and NDK 27.2.12479018 installed, set `ATLAS_SDK` to that SDK's directory:
 
 ```sh
-export ATLAS_NDK="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64"
-export ATLAS_JAR_JAVAC="$ANDROID_HOME/platforms/android-35/android.jar"
-export ATLAS_JAR_AAPT="$ANDROID_HOME/platforms/android-30/android.jar"
-export ATLAS_D8="$ANDROID_HOME/build-tools/35.0.0/lib/d8.jar"
-export ATLAS_APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar"
-./build.sh
+rustup target add aarch64-linux-android wasm32-unknown-unknown
+export ATLAS_SDK="/path/to/Android/Sdk"
+export ATLAS_NDK="$ATLAS_SDK/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64"
+export ATLAS_JAR_JAVAC="$ATLAS_SDK/platforms/android-35/android.jar"
+export ATLAS_JAR_AAPT="$ATLAS_SDK/platforms/android-30/android.jar"
+export ATLAS_D8="$ATLAS_SDK/build-tools/35.0.0/lib/d8.jar"
+export ATLAS_APKSIGNER="$ATLAS_SDK/build-tools/35.0.0/lib/apksigner.jar"
+export PATH="$ATLAS_NDK/bin:$ATLAS_SDK/build-tools/35.0.0:$PATH"
+export ATLAS_KEYDIR="/private/path/outside-the-repository"
+bash build.sh
 ```
+
+`java`, `javac` and `keytool` must be from JDK 17 or newer; `zip` must also be on `PATH`. Keep Cargo's default target directories for these scripts: they copy files from `target/` and `core/target/`.
+
+For an update, `ATLAS_KEYDIR` must contain the existing `hash-atlas-2.jks` (alias `atlas2`) and its `password` file. If that key is missing, the script generates a **new identity**, which cannot update an installation signed by the original key. Keep both files outside Git. No signing keys or passwords are distributed in this repository.
 
 ## What the script does
 
@@ -48,6 +58,8 @@ export ATLAS_APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar"
 4. Compiles the Java sources and converts them to DEX with `d8`.
 5. Packages resources and assets with `aapt`, adds the DEX and the library, and aligns the archive.
 6. Signs with `apksigner`. The first run creates a key in `ATLAS_KEYDIR`; **keep that folder**: an update must be signed with the same key or Android will refuse to install it over the old one.
+
+The build stops on a Java compiler error before DEX packaging. The separate regression check is `python3 qa/test_java_build.py`.
 
 The version is read from `android:versionName` in `android/AndroidManifest.xml`. Raise `android:versionCode` with every release.
 

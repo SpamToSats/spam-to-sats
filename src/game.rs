@@ -787,7 +787,7 @@ impl Game {
             race_pos_at: 0,
             stream: VecDeque::new(),
         };
-        g.restore(now);
+        g.restore(now)?;
         Ok(g)
     }
 
@@ -860,6 +860,7 @@ impl Game {
         self.s.format = SAVE_FORMAT;
         self.s.saved_at = now;
         self.s.core = sim::hex(&self.core.state_bytes());
+        self.s.rush_net = if matches!(self.kind(), Kind::Rush | Kind::Tempo) { Some(self.net.clone()) } else { None };
         let home = std::mem::take(&mut self.s.home);
         let slots = std::mem::take(&mut self.s.slots);
         let json = serde_json::to_string(&self.s).unwrap_or_default();
@@ -1050,7 +1051,7 @@ impl Game {
     }
 
     /// Load the campaign from disk or start a new one, then credit time away.
-    pub fn restore(&mut self, now: i64) {
+    pub fn restore(&mut self, now: i64) -> Result<(), String> {
         let loaded = crate::store::read(&self.dir, "campaign.json").and_then(|b| serde_json::from_slice::<Save>(&b).ok());
         match loaded {
             Some(s) if self.accept(s.clone()) => {
@@ -1063,18 +1064,24 @@ impl Game {
             _ => {
                 // A save this version cannot read is set aside, never
                 // overwritten: it can still be recovered by hand.
-                crate::store::set_aside(&self.dir, "campaign.json", "campaign.rejected.json");
+                if !crate::store::set_aside(&self.dir, "campaign.json", "campaign.rejected.json") {
+                    return Err(self.t("No se pudo apartar la partida ilegible; se ha conservado el archivo original.", "Could not preserve the unreadable campaign; the original save has been kept."));
+                }
                 self.new_campaign(now)
             }
         }
         self.last_real = now;
         self.rescue_stranded(now);
         self.save(now);
+        Ok(())
     }
     pub fn accept(&mut self, s: Save) -> bool {
         // Nothing has been published yet: a save from another revision of the
         // campaign simply starts a new one.
         if s.format != SAVE_FORMAT || s.data_rev != DATA_REV || s.era >= ERAS.len() {
+            return false;
+        }
+        if s.rush_net.as_ref().is_some_and(|net| !net.valid_save(RUSH_NODES)) {
             return false;
         }
         let Some(bytes) = sim::unhex(&s.core) else { return false };
@@ -1130,6 +1137,8 @@ impl Game {
         let backup = self.s.clone();
         let core_backup = self.core.state_bytes();
         let net_backup = self.net.clone();
+        let attack_backup = self.attack.clone();
+        let wallet_shown_backup = self.wallet_shown;
         if self.accept(s) && self.save(now) {
             self.fx.clear();
             self.page = Page::Mine;
@@ -1137,6 +1146,8 @@ impl Game {
         } else {
             // Not accepted, or it could not be written: keep what was there.
             self.net = net_backup;
+            self.attack = attack_backup;
+            self.wallet_shown = wallet_shown_backup;
             self.s = backup;
             self.core.load_state(&core_backup);
             self.apply_params();

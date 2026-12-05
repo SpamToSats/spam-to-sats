@@ -15,18 +15,22 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 | Plataforma | Cómo |
 |---|---|
 | Android (arm64, Android 8 o superior) | Compilar la APK: [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md) |
-| Web (cualquier navegador moderno) | Generar una carpeta de ficheros estáticos: [docs/BUILD-WEB.md](docs/BUILD-WEB.md) |
-| iOS | Envolver la versión web en una vista web: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
-| En el propio Bitcoin | El juego entero cabe en tres inscripciones: [docs/INSCRIPTION.md](docs/INSCRIPTION.md) |
+| Web / navegadores de Linux, Windows y macOS | Generar ficheros estáticos: [guía en español](docs/BUILD.es.md#web-y-ordenadores). Probado en Chrome. |
+| iOS | Adaptador web experimental; todavía sin proyecto Xcode ni compilación verificada: [guía en español](docs/BUILD.es.md#ios) |
+| Paquete para inscripciones Bitcoin | Generar los fragmentos y el cargador: [guía en español](docs/BUILD.es.md#paquete-para-inscripciones-bitcoin). No se ha inscrito nada. |
 
-Las guías están en inglés. La arquitectura, las pruebas y los créditos están en el [README en inglés](README.md).
+**[Cómo compilar cada plataforma, en español](docs/BUILD.es.md):** requisitos, comandos, archivos generados y qué está probado. No hay una aplicación nativa de escritorio; `qa/desktop/` sirve para pruebas JNI y capturas en Linux. La arquitectura y los créditos están en el [README en inglés](README.md).
 
 ## Donaciones
 
-Hash Atlas es gratis y lo seguirá siendo. Si te ha enseñado algo y quieres dar las gracias:
+Hash Atlas es gratis y lo seguirá siendo. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección Bitcoin de donaciones del autor:
 
 ```
-BTC: (dirección pendiente)
+bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv
 ```
+
+![QR de donaciones Bitcoin](docs/donation-qr.png)
+
+La misma dirección y el QR están en el juego, en **Más → Donar**. El juego no guarda fondos ni envía pagos: la donación se realiza desde el monedero.
 
 Es una simulación para aprender. Nada de lo que contiene es consejo financiero, y nada en él mina, guarda ni mueve bitcoin de verdad.

@@ -8,6 +8,7 @@ pub mod code;
 pub mod code_src;
 pub mod data;
 pub mod draw;
+pub mod donation_qr;
 pub mod fees_data;
 pub mod forknet;
 pub mod fx;

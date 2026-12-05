@@ -708,30 +708,27 @@ pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
     let dur = (en_t - st).max(1);
     let p = (local as f32 / dur as f32).clamp(0.0, 1.0);
     let line = &f.lines[idx];
+    let sub = if en { line.en } else { line.es };
+    let (size, step, chars, inset) = if wrap(sub, 40).len() > 4 { (12.5, 17.0, 48, 21.0) } else { (14.5, 21.0, 40, 26.0) };
+    let sub_h = (inset + (wrap(sub, chars).len() - 1) as f32 * step + 13.0).max(104.0);
     // Frame.
     s.rect(0.0, 0.0, W, h, 0.0, "#05070B");
     s.text(20.0, 34.0, 9.5, 2, AMBER, &format!("HASH ATLAS · {}", if is_outro(f.id) { if en { "WHAT REALLY HAPPENED" } else { "LO QUE PASÓ DE VERDAD" } } else if en { "CINEMA" } else { "CINE" }));
     s.text_w(20.0, 60.0, 20.0, 1, TEXT, f.title, W - 40.0);
     let top = 76.0;
-    // Leave room below for the subtitles, the bar and two rows of buttons.
-    let sh = (h - 356.0).max(240.0);
+    // Long subtitles borrow space from the illustration, not the controls.
+    let sh = (h - 252.0 - sub_h).max(240.0);
     s.rect(10.0, top, W - 20.0, sh, 10.0, "#0A0F18");
     s.stroke_rect(10.5, top + 0.5, W - 21.0, sh - 1.0, 10.0, 1.0, "#1D2A40");
     let reduced = g.p.reduced;
     draw_beat(s, line.beat, top, sh, local, p, now, reduced, idx as u32);
     crate::ui::scanlines(s, 10.0, top, W - 20.0, sh);
     // Subtitles.
-    let sub = if en { line.en } else { line.es };
     let sy = top + sh + 14.0;
-    s.rect(10.0, sy, W - 20.0, 104.0, 10.0, "#0C1320");
-    // Long lines get a tighter setting so that nothing spills out of the box.
-    if wrap(sub, 40).len() > 4 {
-        s.para_center(W / 2.0, sy + 21.0, 12.5, 17.0, 48, TEXT, sub);
-    } else {
-        s.para_center(W / 2.0, sy + 26.0, 14.5, 21.0, 40, TEXT, sub);
-    }
+    s.rect(10.0, sy, W - 20.0, sub_h, 10.0, "#0C1320");
+    s.para_center(W / 2.0, sy + inset, size, step, chars, TEXT, sub);
     // Progress.
-    let py = sy + 118.0;
+    let py = sy + sub_h + 14.0;
     s.bar(20.0, py, W - 40.0, 5.0, (t as f32 / total as f32).min(1.0), AMBER);
     let clock = |ms: i64| format!("{}:{:02}", ms / 60_000, (ms / 1000) % 60);
     s.text(20.0, py + 20.0, 9.5, 2, DIM, &format!("{}/{} · {} / {}", idx + 1, f.lines.len(), clock(t.clamp(0, total)), clock(total)));

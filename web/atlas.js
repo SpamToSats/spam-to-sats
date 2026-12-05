@@ -11,7 +11,7 @@
 //   vo:     folder with the narration .ogg files (omit: films use subtitles)
 (function () {
   'use strict';
-  var cfg = window.ATLAS || {};
+  var cfg = window.ATLAS = window.ATLAS || {};
   var canvas = document.getElementById('atlas');
   var ctx = canvas.getContext('2d');
   var W = 390, logicalH = 800, scale = 1, offX = 0, offY = 0, dpr = 1;
@@ -22,14 +22,36 @@
     : ['system-ui, sans-serif', 'system-ui, sans-serif', 'ui-monospace, Menlo, Consolas, monospace', 'ui-monospace, Menlo, Consolas, monospace', 'ui-monospace, Menlo, Consolas, monospace'];
   var WEIGHT = cfg.fonts ? ['400', '400', '400', '400', '400'] : ['400', '600', '400', '700', '700'];
 
-  // ---- Storage: localStorage when the page has one (an inscription shown
-  // inside an explorer does not), memory otherwise.
-  var mem_store = {}, persistent = true;
+  // ---- Storage. A failed write must reach the game so imports can roll back.
+  var persistent = true, storageFailures = {}, storageNotice = null;
   try { localStorage.getItem('hashatlas:probe'); } catch (e) { persistent = false; }
-  function sget(k) { try { return localStorage.getItem('hashatlas:' + k); } catch (e) { return mem_store[k] || null; } }
+  function sget(k) { try { return localStorage.getItem('hashatlas:' + k); } catch (e) { return null; } }
+  function storageWarning() {
+    if (storageNotice) return;
+    var es = (cfg.lang || navigator.language || 'en').indexOf('es') === 0;
+    var box = document.createElement('div'), button = document.createElement('button');
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:10;background:#4b201b;color:#fff;padding:10px;font:14px sans-serif;border:1px solid #ffb547';
+    box.textContent = es ? 'No se pudo guardar. Exporta tu partida antes de cerrar. ' : 'Could not save. Export your campaign before closing. ';
+    button.textContent = es ? 'Exportar partida' : 'Export save';
+    button.onclick = function () {
+      if (ready) act('export:campaign');
+      else textBox(sget('campaign.json') || '', null);
+    };
+    box.appendChild(button); document.body.appendChild(box); storageNotice = box;
+  }
   function sset(k, v) {
-    try { if (v === null) localStorage.removeItem('hashatlas:' + k); else localStorage.setItem('hashatlas:' + k, v); }
-    catch (e) { if (v === null) delete mem_store[k]; else mem_store[k] = v; }
+    try {
+      if (v === null) localStorage.removeItem('hashatlas:' + k); else localStorage.setItem('hashatlas:' + k, v);
+      delete storageFailures[k];
+      if (!Object.keys(storageFailures).length) {
+        persistent = true;
+        if (storageNotice) { document.body.removeChild(storageNotice); storageNotice = null; }
+      }
+      return 1;
+    } catch (e) {
+      storageFailures[k] = true; persistent = false; storageWarning(); return 0;
+    }
   }
 
   // ---- Talking to the module.
@@ -45,7 +67,7 @@
     env: {
       ha_store: function (np, nl, dp, dl) {
         var name = dec.decode(bytes(np, nl));
-        sset(name, dp ? dec.decode(bytes(dp, dl)) : null);
+        return sset(name, dp ? dec.decode(bytes(dp, dl)) : null);
       }
     }
   };
@@ -175,6 +197,14 @@
   }
 
   // ---- What the game asks the page to do.
+  function importSave(t) {
+    var q = put(t), ok;
+    try { ok = ex.ha_import(q[0], q[1], Date.now()); }
+    finally { ex.ha_free(q[0], q[1]); }
+    if (!ok) window.alert((cfg.lang || navigator.language || 'en').indexOf('es') === 0
+      ? 'No se importó: partida no compatible o no se pudo guardar. Tu campaña sigue igual.'
+      : 'Not imported: incompatible save or it could not be saved. Your campaign is unchanged.');
+  }
   function act(e) {
     if (!e || e === 'ok') return;
     if (VOL[e]) return sfx(e);
@@ -196,20 +226,12 @@
       return;
     }
     if (e.indexOf('import:') === 0) {
-      if (!persistent || cfg.textsave) return textBox('', function (t) {
-        var q = put(t);
-        ex.ha_import(q[0], q[1], Date.now());
-        ex.ha_free(q[0], q[1]);
-      });
+      if (!persistent || cfg.textsave) return textBox('', importSave);
       var inp = document.createElement('input');
       inp.type = 'file';
       inp.onchange = function () {
         if (!inp.files[0]) return;
-        inp.files[0].text().then(function (t) {
-          var q = put(t);
-          ex.ha_import(q[0], q[1], Date.now());
-          ex.ha_free(q[0], q[1]);
-        });
+        inp.files[0].text().then(importSave);
       };
       inp.click();
     }
@@ -218,7 +240,7 @@
   // an explorer's frame), the save travels as text: copy it out, paste it in.
   function textBox(text, onDone) {
     var box = document.createElement('div'), ta = document.createElement('textarea'), ok = document.createElement('button');
-    box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:#05070bee;display:flex;flex-direction:column;padding:12px;gap:8px';
+    box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:20;background:#05070bee;display:flex;flex-direction:column;padding:12px;gap:8px';
     ta.style.cssText = 'flex:1;background:#0d1522;color:#cfe;border:1px solid #2b3b56;font:11px monospace';
     ta.value = text;
     ok.textContent = onDone ? 'OK' : '×';
@@ -329,7 +351,8 @@
   }
   layout();
   requestAnimationFrame(frame);
-  Promise.all([loadWasm(), loadFonts()]).then(function (r) {
+  // The host and tests can await the actual startup, including async WASM compilation.
+  cfg.ready = Promise.all([loadWasm(), loadFonts()]).then(function (r) {
     ex = r[0].instance.exports; mem = ex.memory;
     ['prefs.json', 'campaign.json'].forEach(function (k) {
       var v = sget(k);
@@ -338,9 +361,10 @@
     var lang = put(cfg.lang || (navigator.language || 'en').slice(0, 2));
     var first = outText(ex.ha_boot(lang[0], lang[1], Date.now()));
     ex.ha_free(lang[0], lang[1]);
-    if (first.indexOf('error:') === 0) { error = first; return; }
+    if (first.indexOf('error:') === 0) { error = first; return false; }
     ready = true;
     act(first);
     setInterval(function () { if (ready && !document.hidden) ex.ha_flush(Date.now()); }, 15000);
-  }).catch(function (e) { error = String(e && e.message || e); });
+    return true;
+  }).catch(function (e) { error = String(e && e.message || e); return false; });
 })();

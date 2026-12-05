@@ -2295,15 +2295,22 @@ fn an_import_that_cannot_be_written_is_not_reported_as_done() {
     for k in 0..52 {
         donor.tap(195.0, 600.0, T + 100 * k);
     }
+    donor.s.attack_stake = 9;
     let json = donor.export_json(T + 9_000);
     let mut g = fresh("import-target", "es");
     ready(&mut g);
+    g.s.wallet = 100;
+    g.wallet_shown = 100.0;
+    g.s.attack_stake = 7;
+    g.attack.phase = hash_atlas::attack::Phase::Running;
     assert!(g.save(T));
     // The disk refuses the write: the folder is gone.
     let real = g.dir.clone();
     g.dir = real.join("no-such-folder");
     assert!(!g.import_json(&json, T + 10_000), "not written, so not imported");
     assert_eq!(g.s.manual_hashes, 0, "the campaign that was there is kept");
+    assert_eq!((g.s.wallet, g.s.attack_stake, g.wallet_shown), (100, 7, 100.0));
+    assert_eq!(g.attack.phase, hash_atlas::attack::Phase::Running, "the running minigame was not reset by the rejected import");
     // With the disk back it works, and it is really in the file.
     g.dir = real;
     assert!(g.import_json(&json, T + 11_000));
@@ -2362,6 +2369,102 @@ fn the_workshop_computers_come_back_where_they_were() {
     assert_eq!(again, tips, "the three nodes are still at their blocks");
     assert_eq!((back.s.rush_blocks, back.s.rush_forks), (g.s.rush_blocks, g.s.rush_forks));
     assert_eq!(back.net.flights.len(), g.net.flights.len(), "blocks on their way are still on their way");
+}
+
+#[test]
+fn invalid_workshop_imports_preserve_the_campaign_and_its_file() {
+    use serde_json::json;
+    let mut g = fresh("invalid-workshop-import", "es");
+    g.enter_era(era_index("rush").unwrap(), T);
+    g.net.mine(0);
+    let original: serde_json::Value = serde_json::from_str(&g.export_json(T)).unwrap();
+    let before_save = serde_json::to_value(&g.s).unwrap();
+    let before_core = g.core.state_bytes();
+    let before_net = serde_json::to_value(&g.net).unwrap();
+    let before_file = std::fs::read(g.dir.join("campaign.json")).unwrap();
+    for (path, value) in [
+        ("/rush_net/nodes", json!([])),
+        ("/rush_net/rate", json!([])),
+        ("/rush_net/next_find", json!([])),
+        ("/rush_net/nodes/0/tip", json!(999)),
+        ("/rush_net/nodes/0/known/0", json!(999)),
+        ("/rush_net/flights/0/to", json!(255)),
+        ("/rush_net/blocks/1/parent", json!(1)),
+        ("/rush_net/blocks/1/height", json!(u32::MAX)),
+        ("/rush_net/next_id", json!(u32::MAX)),
+        ("/rush_net/time", json!(-1)),
+        ("/rush_net/delay", json!(-1)),
+        ("/rush_net/rate/0", json!(-1)),
+        ("/rush_net/next_find/0", json!(1e301)),
+        ("/rush_net/settled", json!(u32::MAX)),
+    ] {
+        let mut bad = original.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        assert!(!g.import_json(&bad.to_string(), T + 1000), "accepted {path}");
+        assert_eq!(serde_json::to_value(&g.s).unwrap(), before_save, "{path}");
+        assert_eq!(g.core.state_bytes(), before_core, "{path}");
+        assert_eq!(serde_json::to_value(&g.net).unwrap(), before_net, "{path}");
+        assert_eq!(std::fs::read(g.dir.join("campaign.json")).unwrap(), before_file, "{path}");
+    }
+    let mut bad = original;
+    bad["rush_net"]["blocks"].as_object_mut().unwrap().remove("0");
+    assert!(!g.import_json(&bad.to_string(), T + 1000), "unpruned parent missing");
+    let back = Game::open(g.dir.to_str().unwrap(), "es", WASM, T + 60_000).unwrap();
+    assert!(back.net.valid_save(RUSH_NODES), "the rejected import did not poison the next boot");
+}
+
+#[test]
+fn pruned_workshop_saves_still_import_and_continue() {
+    let mut g = fresh("pruned-workshop-import", "es");
+    g.enter_era(era_index("rush").unwrap(), T);
+    g.net.set_rate(4.0);
+    g.net.advance(300.0);
+    assert!(!g.net.blocks.contains_key(&0), "the network has pruned old parents");
+    assert!(g.net.valid_save(RUSH_NODES));
+    let mut json: serde_json::Value = serde_json::from_str(&g.export_json(T)).unwrap();
+    // These fields have serde defaults for saves written before withholding existed.
+    json["rush_net"].as_object_mut().unwrap().remove("hold");
+    json["rush_net"].as_object_mut().unwrap().remove("held");
+    let mut expected = g.net.clone();
+    expected.advance(10.0);
+    assert!(g.import_json(&json.to_string(), T));
+    g.net.advance(10.0);
+    assert_eq!((g.net.found, g.net.stale, g.net.settled), (expected.found, expected.stale, expected.settled));
+    assert!(g.net.valid_save(RUSH_NODES));
+}
+
+#[test]
+fn replay_snapshots_include_the_latest_rush_and_tempo_networks() {
+    for id in ["rush", "tempo"] {
+        let mut g = fresh(&format!("replay-network-{id}"), "es");
+        g.enter_era(first_mainnet_era(), T);
+        let era = era_index(id).unwrap();
+        assert!(g.visit_lab(era, true, T));
+        if id == "rush" {
+            g.s.research.extend(["cpu2", "cores", "tuned", "pushed"].map(String::from));
+        }
+        g.step(6.0, T + 6000, true);
+        assert!(g.net.found > 0);
+        // Compare with the same JSON round trip used by a replay slot.
+        let network: serde_json::Value = serde_json::from_str(&serde_json::to_string(&g.net).unwrap()).unwrap();
+        let counters = (g.s.rush_blocks, g.s.rush_forks, g.s.tempo_seen, g.s.tempo_lost);
+        // Travel before the eight-second autosave, then resume this exact slot.
+        assert!(g.return_home(T + 6000));
+        assert!(g.visit_lab(era, false, T + 6001));
+        assert_eq!(serde_json::to_value(&g.net).unwrap(), network, "{id}");
+        assert_eq!((g.s.rush_blocks, g.s.rush_forks, g.s.tempo_seen, g.s.tempo_lost), counters, "{id}");
+    }
+}
+
+#[test]
+fn an_unreadable_campaign_is_not_replaced_when_its_backup_cannot_be_written() {
+    let g = fresh("rejected-backup-fails", "es");
+    let path = g.dir.join("campaign.json");
+    let original = b"this campaign cannot be read";
+    std::fs::write(&path, original).unwrap();
+    std::fs::create_dir(g.dir.join("campaign.rejected.json")).unwrap();
+    assert!(Game::open(g.dir.to_str().unwrap(), "es", WASM, T + 60_000).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
 }
 
 #[test]

@@ -45,13 +45,17 @@ plus the postage of each inscription (10,000 sats by default in `ord`, which you
 
 ## How to do it
 
-Not done yet. These are the documented steps.
+The local packaging and module-loading test have been run. Publishing to Bitcoin or a regtest explorer has not been performed. Run the commands from the repository root; packaging needs Rust with `wasm32-unknown-unknown`, Python 3 and the `brotli` executable on `PATH`. Node is optional for the loading test.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 python3 tools/inscribe_pack.py                 # or --features only_es
 ls out/inscription
 #   chunk-1.bin  chunk-2.bin  loader.html  single.html  REPORT.txt
+node web/test/run.js out/inscription/chunk-*.bin
 ```
+
+Check `REPORT.txt` for the current number and sizes of chunks. `single.html` can be served over HTTP for a local preview without inscription IDs. The generated `loader.html` still contains placeholders until the publishing steps below supply those IDs.
 
 Try it first on a local chain (needs Bitcoin Core 28+ with `-txindex` and `ord`):
 
@@ -88,7 +92,7 @@ Explorers show an HTML inscription in `<iframe sandbox="allow-scripts">` with a 
 | JavaScript, canvas, touch and mouse | work |
 | WebAssembly | works: the policy includes `'unsafe-eval'`, which permits compiling a module from bytes |
 | Fetching the two pieces | works, with relative URLs (`/content/<id>`); never hard-code a host |
-| **Saving progress** | **does not work inside the frame**: a sandboxed frame has no `localStorage`. The game notices and offers the save as text to copy out and paste back in (Settings → Export / Import). Opened directly at `/content/<id>` in its own tab, storage should work, shared with every other inscription on that host. |
+| **Saving progress** | **does not work inside the restricted frame** when `localStorage` is unavailable. The game offers export as text, but rejects imports until it can persist them safely. Opened directly at `/content/<id>` in its own tab, storage may be available; this depends on the host and browser and has not been verified against a real explorer. |
 | Sound, narration, custom fonts | left out to save space |
 | Full screen | refused by the frame; the explorer's preview is a square of at most 576 px, so the game is drawn as a narrow column inside it |
 | Links to sources | blocked by the sandbox (no pop-ups) |
@@ -97,6 +101,6 @@ The storage behaviour comes from the web platform's rules for sandboxed frames a
 
 ## Is it worth doing?
 
-As a statement, yes: a complete, playable history of Bitcoin mining stored in the chain it describes, for the price of a few coffees at current fee rates. As the way to play it, no: there is no sound, and no saves inside an explorer. The web and Android builds are the game; the inscription would be its copy in the archive.
+The package makes it possible to archive a playable version in the chain it describes. It omits sound and can lack persistent saves inside an explorer. The ordinary web and Android builds offer the complete experience; publishing the inscription remains a separate, untested deployment step. Recalculate sizes and fees before considering publication; the figures above are historical estimates.
 
 It also sits on one side of the argument the last chapter tells. The game says so itself: almost everyone who works on Bitcoin considers this kind of data unwanted, and they disagree only about the remedy. A 523 KB inscription pays for its space like everything else.

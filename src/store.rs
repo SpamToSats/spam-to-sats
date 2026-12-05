@@ -30,11 +30,9 @@ mod imp {
         })();
         done.is_ok()
     }
-    pub fn set_aside(dir: &Path, name: &str, to: &str) {
+    pub fn set_aside(dir: &Path, name: &str, to: &str) -> bool {
         let p = dir.join(name);
-        if p.exists() {
-            let _ = fs::rename(&p, dir.join(to));
-        }
+        !p.exists() || fs::rename(&p, dir.join(to)).is_ok()
     }
 }
 
@@ -49,7 +47,8 @@ mod imp {
     #[link(wasm_import_module = "env")]
     extern "C" {
         /// The page keeps `name` → `data` (localStorage, when it has one).
-        fn ha_store(name: *const u8, name_len: usize, data: *const u8, data_len: usize);
+        /// Returns 1 only after the browser has persisted the change.
+        fn ha_store(name: *const u8, name_len: usize, data: *const u8, data_len: usize) -> i32;
     }
     fn with<R>(f: impl FnOnce(&mut HashMap<String, Vec<u8>>) -> R) -> R {
         let mut l = FILES.lock().unwrap_or_else(|e| e.into_inner());
@@ -66,15 +65,20 @@ mod imp {
         with(|m| m.get(name).cloned())
     }
     pub fn write(_: &Path, name: &str, data: &[u8]) -> bool {
+        if unsafe { ha_store(name.as_ptr(), name.len(), data.as_ptr(), data.len()) } != 1 {
+            return false;
+        }
         with(|m| m.insert(name.to_string(), data.to_vec()));
-        unsafe { ha_store(name.as_ptr(), name.len(), data.as_ptr(), data.len()) };
         true
     }
-    pub fn set_aside(dir: &Path, name: &str, to: &str) {
-        if let Some(v) = with(|m| m.remove(name)) {
-            write(dir, to, &v);
-            unsafe { ha_store(name.as_ptr(), name.len(), std::ptr::null(), 0) };
+    pub fn set_aside(dir: &Path, name: &str, to: &str) -> bool {
+        if let Some(v) = read(dir, name) {
+            if !write(dir, to, &v) || unsafe { ha_store(name.as_ptr(), name.len(), std::ptr::null(), 0) } != 1 {
+                return false;
+            }
+            with(|m| m.remove(name));
         }
+        true
     }
 }
 
@@ -91,6 +95,6 @@ pub fn write(dir: &Path, name: &str, data: &[u8]) -> bool {
     imp::write(dir, name, data)
 }
 /// Keep a file the game cannot read under another name instead of losing it.
-pub fn set_aside(dir: &Path, name: &str, to: &str) {
+pub fn set_aside(dir: &Path, name: &str, to: &str) -> bool {
     imp::set_aside(dir, name, to)
 }

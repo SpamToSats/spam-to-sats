@@ -638,7 +638,7 @@ pub extern "C" fn advance(dt: f64) -> u32 {
     let end = st.sim_time + dt;
     let mut blocks = 0u32;
     // Integrate in slices so the growing network rate is followed closely.
-    while st.sim_time < end {
+    while st.sim_time < end && blocks < 2_000_000 {
         let slice = (end - st.sim_time).min(target * 0.25).max(1e-6);
         let t_mid = st.sim_time + slice * 0.5;
         let others = others_rate(&p, t_mid);
@@ -663,13 +663,13 @@ pub extern "C" fn advance(dt: f64) -> u32 {
         st.sim_time = at;
         st.pending = exp1(&mut st.rng);
         blocks += 1;
-        let mut mine = unit(&mut st.rng) * total < me;
+        let mine = unit(&mut st.rng) * total < me;
         if mine && unit(&mut st.rng) < p[P_STALE_P] {
             // The player's node follows rules nobody else does (an unpatched
             // version): its block belongs to a chain the network ignores.
             st.stale_me += 1;
             push(ev, st, [EV_STALE_ME, (st.height + 1) as f64, 0.0, 0.0, at, 0.0, 0.0]);
-            mine = false;
+            continue;
         }
         // Whose node publishes it: the player's, or one of the four pools.
         let node = if mine {
@@ -753,9 +753,6 @@ pub extern "C" fn advance(dt: f64) -> u32 {
             st.window_signal = 0;
         }
         settle(st, ev, confirm, at);
-        if blocks >= 2_000_000 {
-            break;
-        }
     }
     land(st, ev, confirm, st.sim_time);
     blocks
@@ -1079,6 +1076,45 @@ mod tests {
             left -= 600.0 * 50.0;
         }
         (get(3), get(5))
+    }
+    #[test]
+    fn invalid_player_blocks_do_not_advance_the_valid_chain() {
+        network(1.0, 0.0, 0.0, 0.0, 7);
+        g().params[P_STALE_P] = 1.0;
+        g().params[P_RETARGET_ON] = 1.0;
+        g().params[P_WINDOW] = 10.0;
+        g().params[P_SIGNAL_ME] = 1.0;
+        let difficulty = get(2);
+        let found = advance(600.0 * 100.0);
+        assert!(found > 0);
+        assert_eq!(get(0), 600.0 * 100.0, "invalid work still consumes simulated time");
+        assert_eq!(get(1), 100_000.0);
+        assert_eq!(get(20), 100_000.0);
+        assert_eq!(get(2), difficulty);
+        assert_eq!(get(5), f64::from(found));
+        for field in [3, 4, 6, 7, 8, 10, 15, 16] {
+            assert_eq!(get(field), 0.0, "invalid blocks changed field {field}");
+        }
+        assert_eq!(g().state.event_seq, u64::from(found));
+        assert!((found as usize) < EVENT_SLOTS);
+        for row in &g().events[..found as usize] {
+            assert_eq!(row[1], EV_STALE_ME);
+            assert_eq!(row[2], 100_001.0);
+            assert_eq!((row[3], row[4]), (0.0, 0.0));
+        }
+    }
+    #[test]
+    fn other_miners_keep_mining_while_player_blocks_are_invalid() {
+        network(0.5, 0.0, 0.0, 0.0, 7);
+        g().params[P_STALE_P] = 1.0;
+        let found = advance(600.0 * 100.0);
+        assert_eq!(get(0), 600.0 * 100.0);
+        assert!(get(4) > 0.0 && get(5) > 0.0);
+        assert_eq!(f64::from(found), get(4) + get(5));
+        assert_eq!(get(1), 100_000.0 + get(4));
+        assert_eq!(get(20), get(1));
+        assert_eq!(get(3), 0.0);
+        assert_eq!(get(6), 0.0);
     }
     #[test]
     fn no_delay_means_no_forks_and_blocks_are_final_at_once() {

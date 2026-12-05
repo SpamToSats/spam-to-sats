@@ -2,11 +2,15 @@
 
 The result is a folder of static files, `out/web/`, that any web server can serve. There is no backend, no framework and no bundler.
 
+This is a build from the shared Rust source, not a conversion or emulation of the APK. The web build and complete campaign have been checked in Chrome. Other browser engines have not been verified here. For Linux, Windows and macOS players, this is the available desktop version; there is no native desktop app package.
+
 ## What you need
 
-- Rust (stable) with the WebAssembly target: `rustup target add wasm32-unknown-unknown`
+- Rust (stable) with the WebAssembly target: `rustup target add wasm32-unknown-unknown`.
+- Bash and the usual shell tools used by `web/build.sh` (`cp`, `mkdir`, `rm`, `du`). The build has been verified on Linux. Windows developers can use a Linux environment such as WSL; a native Windows command script is not provided.
+- Python 3 for the local server command below, or another HTTP server.
 
-That is all. No `wasm-bindgen`, no `wasm-pack`, no Node (Node is only used by the optional test).
+No `wasm-bindgen`, `wasm-pack` or bundler is needed. Node is only used by the optional test. Run the commands from the repository root and keep Cargo's default `target/` directory, which the script reads.
 
 ## Build
 
@@ -55,11 +59,13 @@ The other language's text is compiled out: about 60 KB less after compression.
 
 ## Saves
 
-The campaign is kept in `localStorage` under `hashatlas:campaign.json`. Settings → Export downloads it as a file; Import reads one back. Where the page has no storage (inside a sandboxed frame), the save is offered as text to copy and paste instead.
+The campaign is kept in `localStorage` under `hashatlas:campaign.json`. Settings → Export downloads it as a file; Import reads one back. If the browser refuses writes (for example, when storage is full or inside a sandboxed frame), a visible warning offers export as text. Imports are rejected without replacing the current campaign until storage works again. Export the session before closing a page that cannot save.
+
+The web settings show only supported controls. Ambient room tone, vibration, keeping the screen awake and full screen are currently available through the native host.
 
 ## How it works
 
-`src/web.rs` exports about fifteen plain functions (`ha_boot`, `ha_frame`, `ha_down`, `ha_drag`, …). Text and frames come back in one shared buffer: each call returns a length and `ha_out()` returns the address. The only import the module needs is `env.ha_store(name, data)`, called whenever the game writes a save. `web/atlas.js` is the whole host: read it top to bottom, it is short.
+`src/web.rs` exports about fifteen plain functions (`ha_boot`, `ha_frame`, `ha_down`, `ha_drag`, …). Text and frames come back in one shared buffer: each call returns a length and `ha_out()` returns the address. The only import the module needs is `env.ha_store(name, data)`, called whenever the game writes a save; it returns 1 after successful persistence and 0 on failure. Deploy the generated JavaScript and WASM together. `web/atlas.js` is the whole host: read it top to bottom, it is short. `window.ATLAS.ready` resolves to true when startup finishes, or false when it fails.
 
 ## Test
 
@@ -67,4 +73,4 @@ The campaign is kept in `localStorage` under `hashatlas:campaign.json`. Settings
 node web/test/run.js out/web/hash_atlas.wasm
 ```
 
-boots the module under Node with a stand-in canvas, plays the first minute, checks that every display list is read to its last byte and that a second boot resumes the saved campaign. It checks the logic, not the pixels: look at the real thing in a browser before publishing.
+boots the module under Node with a stand-in canvas, plays the first minute, checks that every display list is read to its last byte and that a second boot resumes the saved campaign. It also checks delayed startup, web settings, failed-save rollback, recovery and preservation of rejected saves. It checks the logic, not the pixels: look at the real thing in a browser before publishing.

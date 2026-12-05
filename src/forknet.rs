@@ -146,6 +146,69 @@ const NEVER: f64 = 1.0e300;
 const KEEP: u32 = 24;
 
 impl Net {
+    /// Check the workshop's untrusted save before any indexing or chain walk.
+    pub fn valid_save(&self, nodes: usize) -> bool {
+        let finite_time = |t: f64| t.is_finite() && (0.0..=NEVER).contains(&t);
+        if nodes == 0 || nodes > 256 || self.nodes.len() != nodes
+            || self.rate.len() != nodes || self.next_find.len() != nodes
+            || self.hold.len() > nodes || self.hold.iter().any(|held| *held) || !self.held.is_empty()
+            || !finite_time(self.time) || self.time == NEVER || !finite_time(self.delay)
+            || self.rate.iter().any(|r| !r.is_finite() || *r < 0.0)
+            || self.next_find.iter().any(|t| !finite_time(*t) || *t < self.time)
+            || self.seed == 0 || self.next_id == 0
+            // Leave room for every event in one advance, including its counters.
+            || self.next_id.checked_add(200_000).is_none()
+            || self.found != u64::from(self.next_id - 1)
+            || self.stale.checked_add(self.kept).is_none_or(|n| n > self.found)
+            || self.reorgs > self.found * nodes as u64
+            || u64::from(self.deepest_reorg) > self.found
+        {
+            return false;
+        }
+        let floor = self.settled.saturating_sub(KEEP);
+        for (&id, b) in &self.blocks {
+            if id != b.id || id >= self.next_id || b.height < floor
+                || u64::from(b.height) > self.found || b.miner as usize >= nodes
+                || !finite_time(b.found_at) || b.found_at > self.time
+            {
+                return false;
+            }
+            if id == 0 {
+                if b.parent != 0 || b.height != 0 {
+                    return false;
+                }
+            } else {
+                // IDs and heights decrease towards the root: cycles cannot pass.
+                if b.parent >= id || b.height == 0 {
+                    return false;
+                }
+                match self.blocks.get(&b.parent) {
+                    Some(parent) if parent.height.checked_add(1) == Some(b.height) => {}
+                    // Pruning legitimately removes parents below the retained floor.
+                    None if floor > 0 && b.height == floor => {}
+                    _ => return false,
+                }
+            }
+        }
+        if !self.blocks.get(&self.settled_id).is_some_and(|b| b.height == self.settled) {
+            return false;
+        }
+        for n in &self.nodes {
+            if !self.blocks.contains_key(&n.tip) || !n.known.contains(&n.tip)
+                || n.known.iter().chain(&n.waiting).any(|id| !self.blocks.contains_key(id))
+                || u64::from(n.reorgs) > self.found || self.height(n.tip) < self.settled
+                || self.ancestor(n.tip, self.settled) != self.settled_id
+            {
+                return false;
+            }
+        }
+        self.flights.iter().all(|f| {
+            self.blocks.contains_key(&f.block) && (f.from as usize) < nodes && (f.to as usize) < nodes
+                && f.from != f.to && finite_time(f.sent) && f.sent <= self.time
+                && finite_time(f.arrives) && f.arrives >= self.time && f.arrives >= f.sent
+        }) && self.history.iter().all(|(h, miner, _)| *h <= self.settled && (*miner as usize) < nodes)
+    }
+
     pub fn new(nodes: usize, delay: f64, seed: u64) -> Net {
         let genesis = Block { id: 0, hash: atlas_core::sha256d(b"genesis"), parent: 0, height: 0, miner: 0, found_at: 0.0, fate: Fate::Kept };
         let mut blocks = HashMap::new();

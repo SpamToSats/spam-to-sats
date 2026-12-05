@@ -17,9 +17,11 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 | Platform | How |
 |---|---|
 | Android (arm64, Android 8+) | Build the APK: [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md) |
-| Web (any modern browser) | Build a folder of static files: [docs/BUILD-WEB.md](docs/BUILD-WEB.md) |
-| iOS | Wrap the web build in a web view: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
-| On Bitcoin itself | The whole game fits in three inscriptions: [docs/INSCRIPTION.md](docs/INSCRIPTION.md) |
+| Web / Linux, Windows and macOS browsers | Build static files: [docs/BUILD-WEB.md](docs/BUILD-WEB.md). Tested in Chrome. |
+| iOS | Experimental web-view wrapper; no Xcode project or verified iOS build yet: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
+| Bitcoin inscription package | Build the module chunks and loader: [docs/INSCRIPTION.md](docs/INSCRIPTION.md). Nothing has been inscribed. |
+
+For all commands, prerequisites and the status of each platform in Spanish, see [docs/BUILD.es.md](docs/BUILD.es.md). There is no native desktop application; `qa/desktop/` is a Linux JNI test and screenshot tool.
 
 ## How it is built
 
@@ -39,17 +41,32 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```sh
 cargo test --release -- --test-threads=1   # the game
+python3 qa/test_java_build.py             # Java errors stop the APK build
 bash qa/desktop/run.sh es                  # JNI smoke test + previews in out/previews
 bash web/build.sh && node web/test/run.js out/web/hash_atlas.wasm
 ```
 
 ## Donations
 
-Hash Atlas is free and will stay free. If it taught you something and you want to say thanks:
+Hash Atlas is free and will stay free. If it taught you something and you want to say thanks, this is the author's Bitcoin donation address:
 
 ```
-BTC: (address pending)
+bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv
 ```
+
+![Bitcoin donation QR](docs/donation-qr.png)
+
+The same address and QR are available in the game under **More → Donate**. The game does not hold funds or send payments; the wallet handles the donation.
+
+To change the donation destination, edit `DONATION_BTC` in `src/data.rs`, update the address in both README files, then regenerate and check the QR:
+
+```sh
+python3 -m pip install 'qrcode[pil]'  # only for the QR maintenance tool
+python3 tools/donation_qr.py
+python3 tools/donation_qr.py --check
+```
+
+Commit both generated files, `src/donation_qr.rs` and `docs/donation-qr.png`, together with the address change. Normal game builds use those checked-in assets and do not need the Python QR packages. The QR encodes `bitcoin:<address>` without an amount, using the [BIP 321 URI format](https://bips.dev/321/).
 
 ## Credits and licences
 

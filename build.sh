@@ -58,7 +58,7 @@ cargo build --release --target aarch64-linux-android
 
 echo "== 4/6 java + dex"
 rm -rf "$STAGE"; mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/manifest" "$STAGE/lib/arm64-v8a"
-javac --release 8 -nowarn -encoding UTF-8 -classpath "$JAR_JAVAC" -d "$STAGE/classes" $(find android/java -name '*.java') 2>&1 | grep -v -E '^(warning|Note|[0-9]+ warning)' || true
+javac --release 8 -nowarn -encoding UTF-8 -classpath "$JAR_JAVAC" -d "$STAGE/classes" $(find android/java -name '*.java')
 java -cp "$D8" com.android.tools.r8.D8 --release --min-api 26 --lib "$JAR_JAVAC" --output "$STAGE/dex" $(find "$STAGE/classes" -name '*.class')
 
 echo "== 5/6 package"
