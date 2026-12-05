@@ -8,7 +8,7 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 - **Reglas reales.** Cada toque es un hash de verdad. Los bloques llegan como un proceso de Poisson contra una dificultad real que se reajusta cada 2.016 bloques. Las recompensas maduran a los 100 bloques. Hay halving cada 210.000.
 - **Historia real.** Los hitos están en bloques reales con sus cifras reales; las citas enlazan al mensaje, correo o tuit original; cada capítulo lista sus fuentes.
 - **21 capítulos, 45 vídeos cortos, una enciclopedia de 62 conceptos** con código real (de Bitcoin v0.1.5 a Bitcoin Core 30, BOLT 3, BIP) **y 15 entradas de código fuente comentado**, preguntas, logros y un laboratorio de ataque del 51 %.
-- **En español y en inglés.**
+- **El inglés es el idioma principal, con traducción al español.** La narración es en inglés; los subtítulos siguen el idioma de la interfaz.
 
 ## Cómo conseguirlo
 

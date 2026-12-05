@@ -23,5 +23,5 @@ cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/web/hash_atlas.wasm" "$ou
 cp web/index.html web/atlas.js "$out/"
 cp android/assets/fonts/*.ttf android/assets/fonts/OFL-*.txt "$out/fonts/"
 cp android/assets/media/*.wav "$out/media/"
-cp android/assets/vo/*.ogg "$out/vo/"
+cp android/assets/vo/*.ogg android/assets/vo/cues.json "$out/vo/"
 du -sh "$out" | sed 's/^/built: /'

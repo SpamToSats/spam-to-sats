@@ -3823,7 +3823,7 @@ fn the_last_chapter_tells_2026_in_order_with_real_blocks() {
     assert!(si.lines.iter().any(|l| l.es.contains("481.824")) && !so.lines.iter().any(|l| l.es.contains("481.824")));
     assert!(so.lines[0].es.contains("acuerdo de Nueva York"));
     assert!(outro.lines.iter().any(|l| l.es.contains("¿Está Bitcoin acabado esta vez?")));
-    assert!(outro.lines.iter().any(|l| l.es.contains("BIP-110")) && outro.lines.iter().any(|l| l.es.contains("cúbits")));
+    assert!(outro.lines.iter().any(|l| l.es.contains("BIP-110")) && outro.lines.iter().any(|l| l.es.contains("cuántico")));
     assert!(!intro.lines.iter().any(|l| l.es.contains("BLAKE2b")), "the opening film does not give the ending away");
     // The encyclopedia covers each thread of the chapter, with questions.
     for id in ["subsat", "corework", "bip110", "mara", "quantum", "spam"] {
