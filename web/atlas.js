@@ -1,0 +1,346 @@
+// Hash Atlas in a browser: the page side.
+//
+// The game itself is one WebAssembly module (built from src/, see web.rs).
+// It hands back a display list for every frame; this file paints it on a
+// canvas, passes touches in, plays sounds and keeps the save.
+//
+// Options (window.ATLAS, all optional):
+//   wasm:   list of URLs whose bytes, joined, are the module
+//   fonts:  folder with the five .ttf files (omit to use the device's fonts)
+//   media:  folder with the .wav effects (omit for silence)
+//   vo:     folder with the narration .ogg files (omit: films use subtitles)
+(function () {
+  'use strict';
+  var cfg = window.ATLAS || {};
+  var canvas = document.getElementById('atlas');
+  var ctx = canvas.getContext('2d');
+  var W = 390, logicalH = 800, scale = 1, offX = 0, offY = 0, dpr = 1;
+  var ex = null, mem = null, ready = false, error = '';
+  var enc = new TextEncoder(), dec = new TextDecoder();
+  var FONTS = cfg.fonts
+    ? ['AtlasBody', 'AtlasHead', 'AtlasMono', 'AtlasMonoBold', 'AtlasDisplay']
+    : ['system-ui, sans-serif', 'system-ui, sans-serif', 'ui-monospace, Menlo, Consolas, monospace', 'ui-monospace, Menlo, Consolas, monospace', 'ui-monospace, Menlo, Consolas, monospace'];
+  var WEIGHT = cfg.fonts ? ['400', '400', '400', '400', '400'] : ['400', '600', '400', '700', '700'];
+
+  // ---- Storage: localStorage when the page has one (an inscription shown
+  // inside an explorer does not), memory otherwise.
+  var mem_store = {}, persistent = true;
+  try { localStorage.getItem('hashatlas:probe'); } catch (e) { persistent = false; }
+  function sget(k) { try { return localStorage.getItem('hashatlas:' + k); } catch (e) { return mem_store[k] || null; } }
+  function sset(k, v) {
+    try { if (v === null) localStorage.removeItem('hashatlas:' + k); else localStorage.setItem('hashatlas:' + k, v); }
+    catch (e) { if (v === null) delete mem_store[k]; else mem_store[k] = v; }
+  }
+
+  // ---- Talking to the module.
+  function bytes(ptr, len) { return new Uint8Array(mem.buffer, ptr, len); }
+  function put(s) {
+    var b = typeof s === 'string' ? enc.encode(s) : s;
+    var p = ex.ha_alloc(b.length);
+    bytes(p, b.length).set(b);
+    return [p, b.length];
+  }
+  function outText(len) { return len ? dec.decode(bytes(ex.ha_out(), len)) : ''; }
+  var imports = {
+    env: {
+      ha_store: function (np, nl, dp, dl) {
+        var name = dec.decode(bytes(np, nl));
+        sset(name, dp ? dec.decode(bytes(dp, dl)) : null);
+      }
+    }
+  };
+
+  // ---- Painting the display list (the same twelve operations as the
+  // Android and desktop painters: android/java/.../DrawList.java).
+  function rgba(c) {
+    return 'rgba(' + ((c >>> 16) & 255) + ',' + ((c >>> 8) & 255) + ',' + (c & 255) + ',' + ((c >>> 24) & 255) / 255 + ')';
+  }
+  function rrect(x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  var ALIGN = { 3: 0, 4: 0, 6: 0, 8: 0, 9: 0, 5: 1, 7: 1, 11: 1 };
+  var FONT = { 0: 0, 6: 0, 1: 1, 3: 1, 5: 1, 2: 2, 4: 2, 7: 2, 8: 3 };
+  function play(ptr, len) {
+    var d = new DataView(mem.buffer, ptr, len), u = bytes(ptr, len), o = 0, depth = 0;
+    function f() { var v = d.getFloat32(o, true); o += 4; return v; }
+    function i() { var v = d.getUint32(o, true); o += 4; return v; }
+    while (o < len) {
+      var op = u[o++], x, y, w, h, r, s;
+      if (op === 1) { x = f(); y = f(); w = f(); h = f(); r = f(); ctx.fillStyle = rgba(i()); rrect(x, y, w, h, r); ctx.fill(); }
+      else if (op === 2) { x = f(); y = f(); w = f(); h = f(); r = f(); ctx.lineWidth = f(); ctx.strokeStyle = rgba(i()); rrect(x, y, w, h, r); ctx.stroke(); }
+      else if (op === 3) { x = f(); y = f(); w = f(); h = f(); ctx.lineWidth = f(); ctx.strokeStyle = rgba(i()); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, h); ctx.stroke(); }
+      else if (op === 4) { x = f(); y = f(); r = f(); ctx.lineWidth = f(); ctx.strokeStyle = rgba(i()); ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, 6.2832); ctx.stroke(); }
+      else if (op === 5) { x = f(); y = f(); r = f(); ctx.fillStyle = rgba(i()); ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, 6.2832); ctx.fill(); }
+      else if (op === 6) {
+        x = f(); y = f(); r = f(); var a0 = f() * Math.PI / 180, sw = f() * Math.PI / 180;
+        ctx.lineWidth = f(); ctx.strokeStyle = rgba(i());
+        ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), a0, a0 + sw, sw < 0); ctx.stroke();
+      }
+      else if (op === 7) {
+        x = f(); y = f(); w = f(); h = f();
+        var g = ctx.createLinearGradient(0, y, 0, y + h);
+        g.addColorStop(0, rgba(i())); g.addColorStop(1, rgba(i()));
+        ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+      }
+      else if (op === 8) {
+        x = f(); y = f(); s = f(); var maxw = f(), style = u[o++], col = i(), n = d.getUint16(o, true); o += 2;
+        var t = dec.decode(u.subarray(o, o + n)); o += n;
+        var fi = FONT[style] === undefined ? 4 : FONT[style], al = ALIGN[style];
+        ctx.fillStyle = rgba(col);
+        ctx.textAlign = al === 0 ? 'center' : al === 1 ? 'right' : 'left';
+        ctx.font = WEIGHT[fi] + ' ' + s + 'px ' + FONTS[fi];
+        if (maxw > 4) {
+          var tw = ctx.measureText(t).width;
+          if (tw > maxw) ctx.font = WEIGHT[fi] + ' ' + (s * maxw / tw) + 'px ' + FONTS[fi];
+        }
+        ctx.fillText(t, x, y);
+      }
+      else if (op === 9) { x = f(); y = f(); r = f(); s = f(); ctx.save(); ctx.translate(x, y); if (r) ctx.rotate(r * Math.PI / 180); if (s !== 1) ctx.scale(s, s); depth++; }
+      else if (op === 10) { if (depth > 0) { ctx.restore(); depth--; } }
+      else if (op === 11) {
+        var pts = u[o++]; ctx.beginPath();
+        for (var k = 0; k < pts; k++) { x = f(); y = f(); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+        ctx.closePath(); ctx.fillStyle = rgba(i()); ctx.fill();
+      }
+      else if (op === 12) { x = f(); y = f(); w = f(); h = f(); ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); depth++; }
+      else { cfg.bad = (cfg.bad || 0) + 1; break; }
+    }
+    if (o !== len) cfg.bad = (cfg.bad || 0) + 1;
+    while (depth-- > 0) ctx.restore();
+  }
+
+  // ---- Layout: 390 logical pixels wide, as tall as the window allows.
+  function layout() {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    var w = window.innerWidth, h = window.innerHeight;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    scale = Math.max(0.1, Math.min(w / W, h / 680));
+    logicalH = Math.min(h / scale, 980);
+    offX = (w - W * scale) / 2;
+    offY = Math.max(0, (h - logicalH * scale) / 2);
+  }
+  window.addEventListener('resize', layout);
+
+  // ---- Sound. Effects are small .wav files; the narration, one .ogg per film.
+  var actx = null, buffers = {}, voice = null, voiceDone = false, userPaused = false;
+  var VOL = { tap: 0.22, reward: 0.5, buy: 0.35, click: 0.25, deny: 0.22, era: 0.45 };
+  function audio() {
+    if (!actx && cfg.media && (window.AudioContext || window.webkitAudioContext)) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      Object.keys(VOL).forEach(function (n) {
+        fetch(cfg.media + n + '.wav').then(function (r) { return r.arrayBuffer(); })
+          .then(function (b) { return actx.decodeAudioData(b); })
+          .then(function (b) { buffers[n] = b; }).catch(function () {});
+      });
+    }
+    if (actx && actx.state === 'suspended') actx.resume();
+  }
+  function sfx(n) {
+    if (!actx || !buffers[n] || !(ex.ha_flags() & 1)) return;
+    var s = actx.createBufferSource(), g = actx.createGain();
+    s.buffer = buffers[n]; g.gain.value = VOL[n]; s.connect(g); g.connect(actx.destination); s.start();
+  }
+  function stopVoice() { if (voice) { voice.pause(); voice = null; } }
+  function voiceCmd(c) {
+    if (c.indexOf('play:') === 0) {
+      stopVoice();
+      if (!cfg.vo || !(ex.ha_flags() & 1)) return;
+      var v = new Audio(cfg.vo + c.slice(5) + '.ogg');
+      voice = v; voiceDone = false; userPaused = false;
+      v.onended = function () { if (voice === v) voiceDone = true; };
+      v.onerror = function () { if (voice === v) voice = null; };
+      v.play().catch(function () { if (voice === v) voice = null; });
+    } else if (c.indexOf('seek:') === 0) {
+      var p = c.split(':');
+      if (voice && p.length === 3) {
+        voice.currentTime = (+p[2]) / 1000; voiceDone = false; userPaused = p[1] !== '1';
+        if (!userPaused) voice.play().catch(function () {});
+      }
+    } else if (c === 'pause') { userPaused = true; if (voice) voice.pause(); }
+    else if (c === 'resume') { userPaused = false; if (voice && !voiceDone) voice.play().catch(function () {}); }
+    else if (c === 'stop') stopVoice();
+  }
+  function voicePos() {
+    if (!voice) return -1;
+    if (voiceDone) return 1e9;
+    return Math.round(voice.currentTime * 1000);
+  }
+
+  // ---- What the game asks the page to do.
+  function act(e) {
+    if (!e || e === 'ok') return;
+    if (VOL[e]) return sfx(e);
+    if (e.indexOf('vo:') === 0) return voiceCmd(e.slice(3));
+    if (e.indexOf('copy:') === 0) {
+      var t = e.slice(5);
+      try { navigator.clipboard.writeText(t).catch(function () { textBox(t, null); }); } catch (x) { textBox(t, null); }
+      return;
+    }
+    if (e.indexOf('url:') === 0) { try { window.open(e.slice(4), '_blank', 'noopener'); } catch (x) {} return; }
+    if (e.indexOf('export:') === 0) {
+      var json = outText(ex.ha_export(Date.now()));
+      if (!persistent || cfg.textsave) return textBox(json, null);
+      try {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        a.download = 'hash-atlas-campaign.json'; a.click();
+      } catch (x) {}
+      return;
+    }
+    if (e.indexOf('import:') === 0) {
+      if (!persistent || cfg.textsave) return textBox('', function (t) {
+        var q = put(t);
+        ex.ha_import(q[0], q[1], Date.now());
+        ex.ha_free(q[0], q[1]);
+      });
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.onchange = function () {
+        if (!inp.files[0]) return;
+        inp.files[0].text().then(function (t) {
+          var q = put(t);
+          ex.ha_import(q[0], q[1], Date.now());
+          ex.ha_free(q[0], q[1]);
+        });
+      };
+      inp.click();
+    }
+  }
+  // Where the page cannot keep or download anything (an inscription inside
+  // an explorer's frame), the save travels as text: copy it out, paste it in.
+  function textBox(text, onDone) {
+    var box = document.createElement('div'), ta = document.createElement('textarea'), ok = document.createElement('button');
+    box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:#05070bee;display:flex;flex-direction:column;padding:12px;gap:8px';
+    ta.style.cssText = 'flex:1;background:#0d1522;color:#cfe;border:1px solid #2b3b56;font:11px monospace';
+    ta.value = text;
+    ok.textContent = onDone ? 'OK' : '×';
+    ok.style.cssText = 'height:44px;background:#ffb547;border:0;font:bold 15px sans-serif';
+    ok.onclick = function () { document.body.removeChild(box); if (onDone && ta.value.trim()) onDone(ta.value); };
+    box.appendChild(ta); box.appendChild(ok); document.body.appendChild(box);
+    ta.focus(); ta.select();
+  }
+  function ev(len) { act(outText(len)); }
+
+  // ---- Touch and mouse, as on the phone: a tap, a vertical drag that
+  // scrolls (and keeps gliding), a sideways slide for films and chains.
+  var down = null, dragging = false, sliding = false, lastX = 0, lastY = 0, flingV = 0, flingAt = 0, vY = 0, vT = 0;
+  function pt(e) { return [(e.clientX - offX) / scale, (e.clientY - offY) / scale]; }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!ready) return;
+    audio();
+    var p = pt(e), now = Date.now();
+    flingV = 0; dragging = false; sliding = false; lastX = p[0]; lastY = p[1]; vY = 0; vT = now;
+    var imm = ex.ha_immediate();
+    if (imm) ev(ex.ha_down(p[0], p[1], now));
+    down = { x: p[0], y: p[1], imm: imm, id: e.pointerId };
+    try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!down || e.pointerId !== down.id) return;
+    var p = pt(e), now = Date.now(), dx = p[0] - down.x, dy = p[1] - down.y;
+    if (!dragging && !sliding && Math.abs(dx) > 14 && Math.abs(dx) > 1.5 * Math.abs(dy)) { sliding = true; lastX = p[0]; }
+    if (sliding) { ev(ex.ha_scrub(p[0] - lastX, 0, now)); lastX = p[0]; return; }
+    if (down.imm) return;
+    if (!dragging && Math.abs(dy) > 10) { dragging = true; lastY = p[1]; vT = now; }
+    if (dragging) {
+      var step = p[1] - lastY, dt = Math.max(1, now - vT);
+      ex.ha_drag(step);
+      vY = 0.6 * vY + 0.4 * (step / dt); vT = now; lastY = p[1];
+    }
+  });
+  function up(e) {
+    if (!down || e.pointerId !== down.id) return;
+    var now = Date.now();
+    if (sliding) ev(ex.ha_scrub(0, 1, now));
+    else if (!down.imm && !dragging) ev(ex.ha_down(down.x, down.y, now));
+    else if (dragging && now - vT < 80 && Math.abs(vY) > 0.25) { flingV = Math.max(-6, Math.min(6, vY)); flingAt = performance.now(); }
+    down = null; dragging = false; sliding = false;
+  }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', function (e) {
+    if (down && sliding) ev(ex.ha_scrub(0, 1, Date.now()));
+    down = null; dragging = false; sliding = false;
+  });
+  canvas.addEventListener('wheel', function (e) { if (ready) { ex.ha_drag(-e.deltaY / scale); e.preventDefault(); } }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    if (ready && (e.key === 'Escape' || e.key === 'Backspace')) ev(ex.ha_back(Date.now()));
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!ready) return;
+    if (document.hidden) { ex.ha_flush(Date.now()); if (voice) voice.pause(); }
+    else { ex.ha_resume(Date.now()); if (voice && !userPaused && !voiceDone) voice.play().catch(function () {}); }
+  });
+  window.addEventListener('pagehide', function () { if (ready) ex.ha_flush(Date.now()); });
+
+  // ---- The frame loop.
+  function frame() {
+    requestAnimationFrame(frame);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#05070b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W, logicalH); ctx.clip();
+    if (ready) {
+      if (flingV) {
+        var t = performance.now(), dt = Math.min(48, t - flingAt);
+        flingAt = t; ex.ha_drag(flingV * dt);
+        flingV *= Math.exp(-dt / 340);
+        if (Math.abs(flingV) < 0.03) flingV = 0;
+      }
+      var n = ex.ha_frame(logicalH, Date.now(), voicePos());
+      play(ex.ha_out(), n);
+    } else {
+      ctx.fillStyle = '#ffb547'; ctx.textAlign = 'center';
+      ctx.font = WEIGHT[4] + ' 44px ' + FONTS[4];
+      ctx.fillText('HASH ATLAS', 195, logicalH * 0.42);
+      ctx.fillStyle = '#9caac1'; ctx.font = '13px ' + FONTS[2];
+      ctx.fillText(error || '....'.slice(0, (Date.now() / 300 | 0) % 4 + 1), 195, logicalH * 0.42 + 34);
+    }
+    ctx.restore();
+  }
+
+  // ---- Start: fonts (if any), the module (in one or several pieces), the save.
+  function loadFonts() {
+    if (!cfg.fonts || !window.FontFace) return Promise.resolve();
+    var files = ['body', 'head', 'mono', 'monobold', 'display'];
+    return Promise.all(files.map(function (f, k) {
+      return new FontFace(FONTS[k], 'url(' + cfg.fonts + f + '.ttf)').load()
+        .then(function (face) { document.fonts.add(face); }).catch(function () {});
+    }));
+  }
+  function loadWasm() {
+    return Promise.all((cfg.wasm || ['hash_atlas.wasm']).map(function (u) {
+      return fetch(u).then(function (r) { if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); });
+    })).then(function (parts) {
+      var n = parts.reduce(function (a, p) { return a + p.byteLength; }, 0), all = new Uint8Array(n), o = 0;
+      parts.forEach(function (p) { all.set(new Uint8Array(p), o); o += p.byteLength; });
+      return WebAssembly.instantiate(all, imports);
+    });
+  }
+  layout();
+  requestAnimationFrame(frame);
+  Promise.all([loadWasm(), loadFonts()]).then(function (r) {
+    ex = r[0].instance.exports; mem = ex.memory;
+    ['prefs.json', 'campaign.json'].forEach(function (k) {
+      var v = sget(k);
+      if (v) { var a = put(k), b = put(v); ex.ha_preload(a[0], a[1], b[0], b[1]); ex.ha_free(a[0], a[1]); ex.ha_free(b[0], b[1]); }
+    });
+    var lang = put(cfg.lang || (navigator.language || 'en').slice(0, 2));
+    var first = outText(ex.ha_boot(lang[0], lang[1], Date.now()));
+    ex.ha_free(lang[0], lang[1]);
+    if (first.indexOf('error:') === 0) { error = first; return; }
+    ready = true;
+    act(first);
+    setInterval(function () { if (ready && !document.hidden) ex.ha_flush(Date.now()); }, 15000);
+  }).catch(function (e) { error = String(e && e.message || e); });
+})();

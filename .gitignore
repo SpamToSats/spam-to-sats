@@ -1,0 +1,9 @@
+target/
+core/target/
+out/
+__pycache__/
+*.part
+# Signing keys never belong in the repository (build.sh keeps them outside it).
+*.jks
+*.keystore
+password

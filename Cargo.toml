@@ -1,0 +1,39 @@
+[package]
+name = "hash_atlas"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+atlas_core = { path = "core" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jni = "0.21"
+wasmi = "0.46"
+
+[features]
+# One-language builds for when every byte counts (an inscription): the other
+# language's text is left out of the binary.
+only_es = []
+only_en = []
+
+[profile.release]
+lto = "thin"
+strip = true
+opt-level = 3
+
+[profile.test]
+opt-level = 2
+
+# The browser build: size before speed.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

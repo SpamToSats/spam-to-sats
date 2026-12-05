@@ -1,0 +1,95 @@
+// Hash Atlas for iOS: the web build (out/web) inside a WKWebView.
+//
+// Not built or run by the author (no Mac at hand). See docs/BUILD-IOS.md.
+// The bundle must contain the folder "web" as a folder reference.
+
+import UIKit
+import WebKit
+
+/// Serves the bundled "web" folder under atlas://app/…, because a page
+/// loaded from file:// cannot fetch its own WebAssembly module.
+final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
+    private static let types: [String: String] = [
+        "html": "text/html; charset=utf-8",
+        "js": "text/javascript; charset=utf-8",
+        "wasm": "application/wasm",
+        "ttf": "font/ttf",
+        "wav": "audio/wav",
+        "ogg": "audio/ogg",
+        "m4a": "audio/mp4",
+        "txt": "text/plain; charset=utf-8",
+    ]
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, let root = Bundle.main.resourceURL?.appendingPathComponent("web") else {
+            task.didFailWithError(URLError(.badURL))
+            return
+        }
+        var path = url.path
+        if path.isEmpty || path == "/" { path = "/index.html" }
+        let file = root.appendingPathComponent(String(path.dropFirst()))
+        // Never serve anything outside the bundled folder.
+        guard file.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path),
+              let data = try? Data(contentsOf: file) else {
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        let mime = Self.types[file.pathExtension.lowercased()] ?? "application/octet-stream"
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Type": mime,
+            "Content-Length": String(data.count),
+            "Cache-Control": "no-cache",
+        ])!
+        task.didReceive(response)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+    private var web: WKWebView!
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "atlas")
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        web = WKWebView(frame: view.bounds, configuration: config)
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.isOpaque = false
+        web.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.04, alpha: 1)
+        web.scrollView.isScrollEnabled = false
+        web.scrollView.bounces = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        view.backgroundColor = web.backgroundColor
+        view.addSubview(web)
+        web.load(URLRequest(url: URL(string: "atlas://app/index.html")!))
+    }
+
+    /// Links the game opens (sources, original posts) go to Safari.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
+        if url.scheme == "atlas" || url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" {
+            decisionHandler(.allow)
+        } else {
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+        }
+    }
+}
