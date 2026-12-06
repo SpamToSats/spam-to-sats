@@ -15,6 +15,8 @@ public final class Native {
     /** Horizontal slide over a film; returns "vo:seek:<play>:<ms>" when the finger lifts. */
     public static native String scrub(float dx, boolean done, long now);
     public static native boolean immediate();
+    /** Preferred interval between interface frames, in milliseconds. */
+    public static native int uiInterval();
     public static native void flush(long now);
     public static native void resume(long now);
     public static native String back(long now);

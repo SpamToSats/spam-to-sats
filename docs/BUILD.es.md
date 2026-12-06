@@ -69,8 +69,8 @@ Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe conte
 Comprobar e instalar la APK generada:
 
 ```sh
-java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.6.apk
-adb install -r out/Spam-to-Sats-1.0.6.apk
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.7.apk
+adb install -r out/Spam-to-Sats-1.0.7.apk
 ```
 
 `adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.
@@ -115,7 +115,7 @@ Estas herramientas de desarrollo están verificadas en Linux y necesitan Rust, J
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo build --manifest-path core/Cargo.toml --release --target wasm32-unknown-unknown
+cargo build --manifest-path core/Cargo.toml --release --target wasm32-unknown-unknown --features host_hash
 cp core/target/wasm32-unknown-unknown/release/atlas_core.wasm android/assets/core.wasm
 cargo test --manifest-path core/Cargo.toml --release -- --test-threads=1
 cargo test --release --lib --tests -- --test-threads=1

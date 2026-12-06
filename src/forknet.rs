@@ -33,15 +33,11 @@
 //! happens. That is the whole reason Bitcoin spaces its blocks ten minutes
 //! apart: a block crosses the world in a second or so, so races are rare.
 //!
-//! How blocks are "found": a miner making `r` hashes a second against a
-//! target that one hash in `d` meets finds blocks as a Poisson process of
-//! rate `r / d`. The waiting time for the next block is exponential, and it
-//! has no memory: having failed for a minute does not bring success nearer.
-//! So instead of hashing millions of times, each node draws its next finding
-//! time from that distribution. The statistics are exactly those of real
-//! hashing. The block identifiers are real double SHA-256 hashes of a small
-//! header (parent hash, miner, counter), so two branches really are two
-//! different chains of hashes.
+//! Each node attempts a real SHA-256d hash of its current parent, miner ID
+//! and nonce. Only a hash below the reduced target creates a block. Attempt
+//! clocks run at four times the desired block rate: one hash in four passes,
+//! so Poisson thinning preserves the original block timing and hash shares.
+//! The device computes a few hashes per block, not the represented H/s.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -60,8 +56,11 @@ pub enum Fate {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Block {
     pub id: u32,
-    /// Double SHA-256 of (parent hash, miner, id).
+    /// Winning double SHA-256 of (parent hash, miner, nonce).
     pub hash: [u8; 32],
+    /// None for genesis and blocks loaded from the previous simulation.
+    #[serde(default)]
+    nonce: Option<u64>,
     /// Id of the block it builds on. Block 0 is the genesis block.
     pub parent: u32,
     pub height: u32,
@@ -115,7 +114,7 @@ pub struct Net {
     pub nodes: Vec<Node>,
     pub blocks: HashMap<u32, Block>,
     pub flights: Vec<Flight>,
-    /// Blocks per second each node finds, and when it will find its next.
+    /// Expected blocks per second, and the next hash attempt of each node.
     rate: Vec<f64>,
     next_find: Vec<f64>,
     /// Every node agrees on the chain up to this height.
@@ -131,6 +130,11 @@ pub struct Net {
     pub history: VecDeque<(u32, u8, bool)>,
     next_id: u32,
     seed: u64,
+    #[serde(default)]
+    nonce: u64,
+    /// Old saves scheduled discoveries; new saves schedule hash attempts.
+    #[serde(default)]
+    pow_clock: bool,
     /// Nodes that keep what they find to themselves and ignore everyone
     /// else's blocks (somebody mining a chain in secret), and the blocks
     /// they are holding back, oldest first.
@@ -182,8 +186,17 @@ impl Net {
                 if b.parent >= id || b.height == 0 {
                     return false;
                 }
+                if b.nonce.is_some() && !atlas_core::pow_valid(&b.hash) {
+                    return false;
+                }
                 match self.blocks.get(&b.parent) {
-                    Some(parent) if parent.height.checked_add(1) == Some(b.height) => {}
+                    Some(parent) if parent.height.checked_add(1) == Some(b.height) => {
+                        if let Some(nonce) = b.nonce {
+                            if atlas_core::pow_hash(&parent.hash, b.miner as u64, nonce) != b.hash {
+                                return false;
+                            }
+                        }
+                    }
                     // Pruning legitimately removes parents below the retained floor.
                     None if floor > 0 && b.height == floor => {}
                     _ => return false,
@@ -210,7 +223,7 @@ impl Net {
     }
 
     pub fn new(nodes: usize, delay: f64, seed: u64) -> Net {
-        let genesis = Block { id: 0, hash: atlas_core::sha256d(b"genesis"), parent: 0, height: 0, miner: 0, found_at: 0.0, fate: Fate::Kept };
+        let genesis = Block { id: 0, hash: atlas_core::sha256d(b"genesis"), nonce: None, parent: 0, height: 0, miner: 0, found_at: 0.0, fate: Fate::Kept };
         let mut blocks = HashMap::new();
         blocks.insert(0, genesis);
         Net {
@@ -231,6 +244,8 @@ impl Net {
             history: VecDeque::new(),
             next_id: 1,
             seed: seed | 1,
+            nonce: seed,
+            pow_clock: true,
             hold: vec![false; nodes],
             held: Vec::new(),
         }
@@ -246,33 +261,57 @@ impl Net {
         ((x >> 11) as f64 + 1.0) / (1u64 << 53) as f64
     }
 
-    /// Seconds until a miner finding `rate` blocks a second finds the next.
+    /// Seconds until the next reduced-difficulty hash attempt.
     fn wait(&mut self, rate: f64) -> f64 {
         if rate <= 0.0 {
             return NEVER;
         }
-        -self.uniform().ln() / rate
+        (-self.uniform().ln()).max(f64::EPSILON) / (rate * atlas_core::POW_TRIALS_PER_BLOCK)
     }
 
-    /// Share `total` blocks per second equally among the nodes. Because the
-    /// wait has no memory, drawing it again when the rate changes is exact.
-    pub fn set_rate(&mut self, total: f64) {
-        let each = total / self.nodes.len() as f64;
-        for m in 0..self.nodes.len() {
-            if (self.rate[m] - each).abs() > 1e-12 {
-                self.rate[m] = each;
-                self.next_find[m] = (self.time + self.wait(each)).min(NEVER);
+    fn migrate_pow_clock(&mut self) {
+        if !self.pow_clock {
+            for at in &mut self.next_find {
+                if *at < NEVER {
+                    *at = self.time + (*at - self.time) / atlas_core::POW_TRIALS_PER_BLOCK;
+                }
             }
+            self.nonce = self.seed;
+            self.pow_clock = true;
         }
     }
 
-    /// Give each node its own pace, in blocks per second.
+    fn set_node_rate(&mut self, m: usize, rate: f64) {
+        let rate = if rate.is_finite() { rate.max(0.0) } else { 0.0 };
+        if self.rate[m] == rate {
+            return;
+        }
+        // Retain work towards the pending attempt when hash rate changes.
+        let wait = if rate <= 0.0 {
+            NEVER
+        } else if self.rate[m] > 0.0 && self.next_find[m] < NEVER {
+            (self.next_find[m] - self.time).max(0.0) * self.rate[m] / rate
+        } else {
+            self.wait(rate)
+        };
+        self.rate[m] = rate;
+        self.next_find[m] = (self.time + wait).min(NEVER);
+    }
+
+    /// Share `total` expected blocks per second equally among the nodes.
+    pub fn set_rate(&mut self, total: f64) {
+        self.migrate_pow_clock();
+        let each = total / self.nodes.len() as f64;
+        for m in 0..self.nodes.len() {
+            self.set_node_rate(m, each);
+        }
+    }
+
+    /// Give each node its own pace, in expected blocks per second.
     pub fn set_rates(&mut self, rates: &[f64]) {
-        for m in 0..self.nodes.len().min(rates.len()) {
-            if (self.rate[m] - rates[m]).abs() > 1e-15 {
-                self.rate[m] = rates[m];
-                self.next_find[m] = (self.time + self.wait(rates[m])).min(NEVER);
-            }
+        self.migrate_pow_clock();
+        for (m, rate) in rates.iter().take(self.nodes.len()).enumerate() {
+            self.set_node_rate(m, *rate);
         }
     }
     /// From now on node `m` mines in secret: it tells nobody what it finds
@@ -325,31 +364,44 @@ impl Net {
         id
     }
 
-    /// Node `m` finds a block right now, on top of whatever it thinks is the
-    /// best block. It adopts it at once and sends it to everybody else.
+    /// The interactive labs call this after earning a block with manual work.
+    /// Bind that block to its parent with a valid reduced-difficulty proof.
     pub fn mine(&mut self, m: usize) -> u32 {
+        self.migrate_pow_clock();
+        loop {
+            if let Some(id) = self.try_mine(m) {
+                return id;
+            }
+        }
+    }
+
+    /// One actual attempt; a failed hash cannot create or publish a block.
+    fn try_mine(&mut self, m: usize) -> Option<u32> {
         let parent = self.nodes[m].tip;
         let (parent_hash, height) = self.blocks.get(&parent).map(|b| (b.hash, b.height + 1)).unwrap_or(([0; 32], 1));
+        let nonce = self.nonce;
+        self.nonce = self.nonce.wrapping_add(1);
+        let hash = atlas_core::pow_hash(&parent_hash, m as u64, nonce);
+        if !atlas_core::pow_valid(&hash) {
+            return None;
+        }
         let id = self.next_id;
         self.next_id += 1;
-        let mut header = parent_hash.to_vec();
-        header.push(m as u8);
-        header.extend_from_slice(&id.to_le_bytes());
-        let block = Block { id, hash: atlas_core::sha256d(&header), parent, height, miner: m as u8, found_at: self.time, fate: Fate::Open };
+        let block = Block { id, hash, nonce: Some(nonce), parent, height, miner: m as u8, found_at: self.time, fate: Fate::Open };
         self.blocks.insert(id, block);
         self.found += 1;
         self.connect(m, id);
         if self.holding(m) {
             // Mined in secret: nobody hears of it until it is released.
             self.held.push(id);
-            return id;
+            return Some(id);
         }
         for to in 0..self.nodes.len() {
             if to != m && !self.holding(to) {
                 self.flights.push(Flight { block: id, from: m as u8, to: to as u8, sent: self.time, arrives: self.time + self.delay });
             }
         }
-        id
+        Some(id)
     }
 
     /// A block reaches node `m`.
@@ -459,10 +511,11 @@ impl Net {
     /// Let `dt` seconds go by: blocks are found and blocks arrive, in the
     /// exact order in which they happen.
     pub fn advance(&mut self, dt: f64) -> Tick {
+        self.migrate_pow_clock();
         let mut tick = Tick::default();
         let until = self.time + dt.max(0.0);
         for _ in 0..200_000 {
-            // What comes first: somebody finding a block, or one landing?
+            // Deliveries can change the parent before the next hash attempt.
             let (finder, find_at) = self.next_find.iter().copied().enumerate().fold((0, f64::INFINITY), |best, (m, t)| if t < best.1 { (m, t) } else { best });
             let landing = self.flights.iter().enumerate().fold((usize::MAX, f64::INFINITY), |best, (k, f)| if f.arrives < best.1 { (k, f.arrives) } else { best });
             let next = find_at.min(landing.1);
@@ -476,8 +529,9 @@ impl Net {
                     tick.reorgs += 1;
                 }
             } else {
-                self.mine(finder);
-                tick.found += 1;
+                if self.try_mine(finder).is_some() {
+                    tick.found += 1;
+                }
                 self.next_find[finder] = (self.time + self.wait(self.rate[finder])).min(NEVER);
             }
             self.settle(&mut tick);
@@ -514,6 +568,103 @@ impl Net {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_hash_cannot_publish_and_winning_proof_binds_parent_and_miner() {
+        let mut net = Net::new(3, 0.5, 7);
+        let parent = net.blocks[&0].hash;
+        net.nonce = (0..).find(|&n| !atlas_core::pow_valid(&atlas_core::pow_hash(&parent, 0, n))).unwrap();
+        assert!(net.try_mine(0).is_none());
+        assert_eq!((net.found, net.next_id, net.blocks.len(), net.flights.len()), (0, 1, 1, 0));
+        assert_eq!(net.nodes[0].tip, 0);
+        let id = net.mine(0);
+        let b = &net.blocks[&id];
+        let nonce = b.nonce.unwrap();
+        assert!(atlas_core::pow_valid(&b.hash));
+        assert_eq!(b.hash, atlas_core::pow_hash(&parent, 0, nonce));
+        assert_ne!(b.hash, atlas_core::pow_hash(&parent, 1, nonce));
+        assert_ne!(b.hash, atlas_core::pow_hash(&[0; 32], 0, nonce));
+        assert!(net.valid_save(3));
+        net.blocks.get_mut(&id).unwrap().nonce = Some(nonce.wrapping_add(1));
+        assert!(!net.valid_save(3), "a changed proof must not survive validation");
+    }
+
+    #[test]
+    fn actual_hashes_preserve_block_rate_and_hashrate_shares() {
+        let mut net = Net::new(3, 0.0, 91);
+        net.set_rates(&[0.52, 0.48, 0.0]);
+        let tick = net.advance(6000.0);
+        let mut finds = [0; 3];
+        for (miner, stale) in tick.decided {
+            assert!(!stale);
+            finds[miner as usize] += 1;
+        }
+        assert!((net.found as f64 / 6000.0 - 1.0).abs() < 0.04, "{} blocks", net.found);
+        assert!((finds[0] as f64 / net.found as f64 - 0.52).abs() < 0.025, "{finds:?}");
+        assert_eq!(finds[2], 0);
+        assert!(net.valid_save(3));
+        for b in net.blocks.values().filter(|b| b.id != 0) {
+            assert!(b.nonce.is_some() && atlas_core::pow_valid(&b.hash));
+        }
+    }
+
+    #[test]
+    fn proof_mining_is_identical_across_frames_and_save_reload() {
+        let mut whole = Net::new(3, 0.5, 29);
+        whole.set_rates(&[0.52, 0.3, 0.18]);
+        let mut framed = whole.clone();
+        whole.advance(100.0);
+        for _ in 0..50 {
+            framed.advance(1.0);
+        }
+        let mut framed: Net = serde_json::from_str(&serde_json::to_string(&framed).unwrap()).unwrap();
+        for _ in 0..50 {
+            framed.advance(1.0);
+        }
+        assert_eq!(serde_json::to_value(&whole).unwrap(), serde_json::to_value(&framed).unwrap());
+    }
+
+    #[test]
+    fn old_save_converts_discovery_clocks_once_without_changing_blocks() {
+        let mut original = Net::new(3, 0.5, 37);
+        original.set_rates(&[0.3, 0.4, 0.3]);
+        original.advance(10.0);
+        let mut json = serde_json::to_value(&original).unwrap();
+        let obj = json.as_object_mut().unwrap();
+        obj.remove("pow_clock");
+        obj.remove("nonce");
+        for block in obj["blocks"].as_object_mut().unwrap().values_mut() {
+            block.as_object_mut().unwrap().remove("nonce");
+        }
+        for at in obj["next_find"].as_array_mut().unwrap() {
+            *at = serde_json::json!(original.time + (at.as_f64().unwrap() - original.time) * atlas_core::POW_TRIALS_PER_BLOCK);
+        }
+        let mut back: Net = serde_json::from_value(json).unwrap();
+        assert!(back.valid_save(3));
+        let before = (back.found, back.kept, back.stale, back.blocks.len());
+        back.advance(0.0);
+        for (&actual, &expected) in back.next_find.iter().zip(&original.next_find) {
+            assert!((actual - expected).abs() < 1e-12);
+        }
+        let clocks = back.next_find.clone();
+        back.advance(0.0);
+        assert_eq!(back.next_find, clocks, "do not rescale clocks twice");
+        assert_eq!((back.found, back.kept, back.stale, back.blocks.len()), before);
+        assert!(back.pow_clock && back.valid_save(3));
+    }
+
+    #[test]
+    fn changing_rate_preserves_work_towards_pending_hash() {
+        let mut net = Net::new(3, 0.5, 17);
+        net.set_rates(&[1.0, 2.0, 0.0]);
+        let before = net.next_find.clone();
+        let seed = net.seed;
+        net.set_rates(&[2.0, 4.0, 0.0]);
+        assert_eq!(net.seed, seed, "no reroll when rates change");
+        assert_eq!(net.next_find[0], before[0] / 2.0);
+        assert_eq!(net.next_find[1], before[1] / 2.0);
+        assert_eq!(net.next_find[2], NEVER);
+    }
 
     /// The story at the top of this file, played by hand.
     #[test]

@@ -5,8 +5,8 @@
 //! must follow fixed rules no matter what the user interface does:
 //!
 //! * real SHA-256 hash trials (one manual tap = one attempt),
-//! * the block arrival process (an inhomogeneous Poisson process whose rate is
-//!   `total hash rate / (difficulty * 2^32)`),
+//! * reduced-work SHA-256d mining: candidate attempts follow the virtual
+//!   hashrate; only a hash below the two-bit target finds a block,
 //! * difficulty retargeting at a fixed window (2,016 blocks on mainnet),
 //! * subsidy halvings every 210,000 blocks and per-block fees,
 //! * five nodes (the player's and four pools) that each mine on the best
@@ -29,6 +29,18 @@ pub const COIN: f64 = 100_000_000.0;
 const TWO_32: f64 = 4_294_967_296.0;
 const EVENT_SLOTS: usize = 256;
 const EVENT_WIDTH: usize = 8;
+
+/// A quarter of SHA-256d hashes meet the game's reduced target. Scheduling
+/// four attempts per expected block keeps the block rate and variance intact.
+pub const POW_TRIALS_PER_BLOCK: f64 = 4.0;
+const POW_MARKER: usize = 1;
+const POW_NONCE: usize = 2;
+const POW_NAMESPACE: usize = 3;
+const POW_PARENT: usize = 4;
+const POW_NODE: usize = 5;
+const POW_LAST_NONCE: usize = 6;
+const POW_HEIGHT: usize = 7;
+const EXACT_INTEGER_MAX: u64 = (1u64 << 53) - 1;
 
 // ---------------------------------------------------------------------------
 // Parameters written by the host before each `advance` call.
@@ -199,7 +211,7 @@ pub struct State {
     pub difficulty: f64,
     pub window_start_time: f64,
     pub window_start_height: u64,
-    /// Remaining expected-block mass before the next block (Exp(1) sample).
+    /// Remaining expected-block mass before the next candidate attempt.
     pub pending: f64,
     pub last_block_time: f64,
     /// Exponential moving average of block intervals (simulated seconds).
@@ -216,6 +228,7 @@ pub struct State {
     pub last_signal_ratio: f64,
     pub event_seq: u64,
     pub hash_trials: f64,
+    /// Slot 0 counts lock-ins; slots 1..7 hold reduced-work PoW state.
     pub reserved: [f64; 8],
     pub net: Net,
 }
@@ -310,6 +323,7 @@ fn exp1(s: &mut [u64; 4]) -> f64 {
 // ---------------------------------------------------------------------------
 // SHA-256 (FIPS 180-4), small and dependency free.
 // ---------------------------------------------------------------------------
+#[cfg(not(all(target_arch = "wasm32", feature = "host_hash")))]
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -320,6 +334,23 @@ const K: [u32; 64] = [
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
+// The interpreter delegates only the compression work to the same Rust
+// implementation compiled natively; the browser links that implementation in.
+#[cfg(all(target_arch = "wasm32", feature = "host_hash"))]
+#[link(wasm_import_module = "env")]
+extern "C" {
+    #[link_name = "sha256"]
+    fn host_sha256(input: *const u8, len: usize, output: *mut u8);
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "host_hash"))]
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    unsafe { host_sha256(data.as_ptr(), data.len(), out.as_mut_ptr()) };
+    out
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "host_hash")))]
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
@@ -347,6 +378,7 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     }
     out
 }
+#[cfg(not(all(target_arch = "wasm32", feature = "host_hash")))]
 fn compress(h: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0u32; 64];
     for i in 0..16 {
@@ -425,14 +457,19 @@ pub extern "C" fn state_len() -> u32 {
 /// Validate a state blob the host has just copied into `state_ptr`.
 #[no_mangle]
 pub extern "C" fn state_check() -> u32 {
-    let s = &g().state;
+    let s = &mut g().state;
     let ok = s.version == STATE_VERSION
         && s.sim_time.is_finite()
         && s.difficulty.is_finite()
         && s.difficulty > 0.0
         && s.pending.is_finite()
         && s.pending > 0.0
-        && s.rng.iter().any(|x| *x != 0);
+        && s.rng.iter().any(|x| *x != 0)
+        && (s.reserved[POW_MARKER] == 0.0 || s.reserved[POW_MARKER] == 1.0)
+        && s.reserved[2..].iter().all(|x| x.is_finite() && *x >= 0.0 && *x <= EXACT_INTEGER_MAX as f64 && x.fract() == 0.0);
+    if ok {
+        enable_pow(s);
+    }
     ok as u32
 }
 
@@ -444,7 +481,8 @@ pub extern "C" fn reset(seed_lo: u32, seed_hi: u32) {
     for r in gl.state.rng.iter_mut() {
         *r = splitmix(&mut x);
     }
-    gl.state.pending = exp1(&mut gl.state.rng);
+    gl.state.pending = exp1(&mut gl.state.rng).max(f64::EPSILON);
+    enable_pow(&mut gl.state);
 }
 
 /// Load a chain snapshot: height, difficulty and the simulated clock.
@@ -459,7 +497,9 @@ pub extern "C" fn set_chain(height: f64, difficulty: f64, sim_time: f64) {
     s.window_start_height = s.height;
     s.window_signal = 0;
     s.interval_avg = 0.0;
-    s.pending = exp1(&mut s.rng);
+    enable_pow(s);
+    s.pending = attempt_gap(&mut s.rng);
+    s.reserved[POW_PARENT..].fill(0.0);
     // A fresh snapshot: every node starts on the same block.
     s.net = Net::empty();
     s.net.settled_h = s.height as f64;
@@ -585,17 +625,10 @@ fn land(st: &mut State, ev: &mut [[f64; EVENT_WIDTH]; EVENT_SLOTS], confirm: boo
 
 /// A node finds a block on top of the best block it knows, adopts it at
 /// once and sends it to the others. Returns (block id, its height).
-#[allow(clippy::too_many_arguments)]
-fn found(st: &mut State, ev: &mut [[f64; EVENT_WIDTH]; EVENT_SLOTS], p: &[f64; PARAM_COUNT], node: usize, mine: bool, at: f64, subsidy: f64, fee: f64) -> (f64, f64) {
+fn found(st: &mut State, p: &[f64; PARAM_COUNT], node: usize, mine: bool, at: f64, subsidy: f64, fee: f64) -> (f64, f64) {
     let id = st.net.next_id;
     st.net.next_id += 1.0;
     let slot = (id as u64 % RING as u64) as usize;
-    if st.net.blocks[slot].id >= 1.0 && st.net.blocks[slot].fate == OPEN {
-        // The ring is full of undecided blocks (delays far longer than the
-        // block interval). Land everything and call the longest chain final.
-        land(st, ev, false, f64::INFINITY);
-        settle(st, ev, false, at);
-    }
     let parent = st.net.tip[node];
     let height = st.net.height(parent) + 1.0;
     for n in 0..NODES {
@@ -629,6 +662,7 @@ pub extern "C" fn advance(dt: f64) -> u32 {
     if !(dt > 0.0) || !dt.is_finite() {
         return 0;
     }
+    enable_pow(st);
     let me = p[P_PLAYER_HS].max(0.0);
     let target = if p[P_TARGET_S] > 0.0 { p[P_TARGET_S] } else { 600.0 };
     let window = (p[P_WINDOW].max(1.0)) as u64;
@@ -656,22 +690,14 @@ pub extern "C" fn advance(dt: f64) -> u32 {
             land(st, ev, confirm, st.sim_time);
             continue;
         }
-        // Somebody finds a block inside this slice. First, everything that
-        // lands before that moment: it decides what each node is mining on.
+        // A candidate attempt is due. Deliver earlier blocks first so this
+        // hash commits to the branch its miner actually knows at that moment.
         let at = st.sim_time + st.pending / rate;
         land(st, ev, confirm, at);
         st.sim_time = at;
-        st.pending = exp1(&mut st.rng);
-        blocks += 1;
+        st.pending = attempt_gap(&mut st.rng);
         let mine = unit(&mut st.rng) * total < me;
-        if mine && unit(&mut st.rng) < p[P_STALE_P] {
-            // The player's node follows rules nobody else does (an unpatched
-            // version): its block belongs to a chain the network ignores.
-            st.stale_me += 1;
-            push(ev, st, [EV_STALE_ME, (st.height + 1) as f64, 0.0, 0.0, at, 0.0, 0.0]);
-            continue;
-        }
-        // Whose node publishes it: the player's, or one of the four pools.
+        // Whose hash rate made this attempt: the player or another miner.
         let node = if mine {
             my_node
         } else {
@@ -686,6 +712,23 @@ pub extern "C" fn advance(dt: f64) -> u32 {
             }
             k + 1
         };
+        let slot = (st.net.next_id as u64 % RING as u64) as usize;
+        if st.net.blocks[slot].id >= 1.0 && st.net.blocks[slot].fate == OPEN {
+            // shortcut: extreme delays can fill the fixed ring; settle it
+            // before hashing so the proof still commits to the selected tip.
+            land(st, ev, false, f64::INFINITY);
+            settle(st, ev, false, at);
+        }
+        if !try_pow(st, node) {
+            continue;
+        }
+        blocks += 1;
+        if mine && unit(&mut st.rng) < p[P_STALE_P] {
+            // A valid proof can still belong to an unpatched, invalid chain.
+            st.stale_me += 1;
+            push(ev, st, [EV_STALE_ME, (st.height + 1) as f64, 0.0, 0.0, at, 0.0, 0.0]);
+            continue;
+        }
         let tip_height = st.net.height(st.net.tip[node]) as u64 + 1;
         // Mining on a header that has only just arrived: the node does not
         // know yet which transactions that block spent, so it mines an empty
@@ -697,7 +740,7 @@ pub extern "C" fn advance(dt: f64) -> u32 {
         } else {
             (0.0, 0.0)
         };
-        let (id, height) = found(st, ev, &p, node, mine, at, subsidy, fee);
+        let (id, height) = found(st, &p, node, mine, at, subsidy, fee);
         let h = height as u64;
         if h <= st.height {
             // A second block at a height that already has one: a fork. It
@@ -876,6 +919,61 @@ pub fn sha256d(data: &[u8]) -> [u8; 32] {
     sha256(&sha256(data))
 }
 
+/// A compact game candidate, not an 80-byte Bitcoin mainnet header.
+pub fn pow_hash(parent: &[u8; 32], miner: u64, nonce: u64) -> [u8; 32] {
+    let mut candidate = [0u8; 48];
+    candidate[..32].copy_from_slice(parent);
+    candidate[32..40].copy_from_slice(&miner.to_le_bytes());
+    candidate[40..].copy_from_slice(&nonce.to_le_bytes());
+    sha256d(&candidate)
+}
+
+pub fn pow_valid(hash: &[u8; 32]) -> bool {
+    hash[0] & 0xc0 == 0
+}
+
+fn attempt_gap(rng: &mut [u64; 4]) -> f64 {
+    exp1(rng).max(f64::EPSILON) / POW_TRIALS_PER_BLOCK
+}
+
+/// Version 3 saves have spare slots, so their layout and balances stay intact.
+fn enable_pow(s: &mut State) {
+    if s.reserved[POW_MARKER] == 0.0 {
+        s.pending = s.pending.max(f64::EPSILON) / POW_TRIALS_PER_BLOCK;
+        s.reserved[POW_MARKER] = 1.0;
+        s.reserved[POW_NONCE] = 0.0;
+        s.reserved[POW_NAMESPACE] = (s.rng[0] >> 11) as f64;
+        s.reserved[POW_PARENT..].fill(0.0);
+    }
+}
+
+fn pow_parent(parent: u64, height: u64, namespace: u64) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    out[..8].copy_from_slice(&parent.to_le_bytes());
+    out[8..16].copy_from_slice(&height.to_le_bytes());
+    out[16..24].copy_from_slice(&namespace.to_le_bytes());
+    out[24..].copy_from_slice(b"STS-core");
+    out
+}
+
+/// Unlike a post-hoc block ID, this hash decides whether a block exists.
+fn try_pow(s: &mut State, node: usize) -> bool {
+    let nonce = ((s.reserved[POW_NONCE] as u64).wrapping_add(1)) & EXACT_INTEGER_MAX;
+    s.reserved[POW_NONCE] = nonce as f64;
+    let parent = s.net.tip[node] as u64;
+    let height = s.net.height(s.net.tip[node]) as u64;
+    let hash = pow_hash(&pow_parent(parent, height, s.reserved[POW_NAMESPACE] as u64), node as u64, nonce);
+    if !pow_valid(&hash) {
+        return false;
+    }
+    // Keep the latest successful candidate reproducible across a save/load.
+    s.reserved[POW_PARENT] = parent as f64;
+    s.reserved[POW_NODE] = node as f64;
+    s.reserved[POW_LAST_NONCE] = nonce as f64;
+    s.reserved[POW_HEIGHT] = height as f64;
+    true
+}
+
 /// Statistical shortcut for large automatic batches: number of successes in
 /// `trials` attempts with probability 2^-bits, sampled exactly enough for a
 /// game (Poisson for rare events, normal approximation for frequent ones).
@@ -990,6 +1088,112 @@ mod tests {
         let long = [b'a'; 1000];
         assert_eq!(hex(&sha256(&long)), "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
     }
+    #[test]
+    fn reduced_pow_rejections_do_not_create_or_credit_blocks() {
+        network(1.0, 0.0, 0.0, 0.0, 31);
+        let namespace = g().state.reserved[POW_NAMESPACE] as u64;
+        let parent = pow_parent(0, 100_000, namespace);
+        let rejected = (1..1000).find(|n| !pow_valid(&pow_hash(&parent, 0, *n))).unwrap();
+        g().state.reserved[POW_NONCE] = (rejected - 1) as f64;
+        g().state.pending = 0.1;
+        assert_eq!(advance(60.0), 0);
+        assert_eq!(g().state.reserved[POW_NONCE], rejected as f64);
+        assert_eq!(get(1), 100_000.0);
+        assert_eq!(get(6), 0.0);
+        assert_eq!(event_seq(), 0.0);
+
+        let accepted = (rejected + 1..rejected + 1000).find(|n| pow_valid(&pow_hash(&parent, 0, *n))).unwrap();
+        g().state.reserved[POW_NONCE] = (accepted - 1) as f64;
+        g().state.pending = 0.1;
+        assert_eq!(advance(60.0), 1);
+        assert_eq!(get(1), 100_001.0);
+        assert_eq!(get(6), 50.0 * COIN);
+        let s = g().state;
+        let proof = pow_hash(&pow_parent(s.reserved[POW_PARENT] as u64, s.reserved[POW_HEIGHT] as u64, s.reserved[POW_NAMESPACE] as u64), s.reserved[POW_NODE] as u64, s.reserved[POW_LAST_NONCE] as u64);
+        assert_eq!(proof, pow_hash(&parent, 0, accepted));
+        assert!(pow_valid(&proof));
+        assert_ne!(proof, pow_hash(&parent, 1, accepted), "proof commits to its miner");
+        assert_ne!(proof, pow_hash(&pow_parent(1, 100_000, namespace), 0, accepted), "proof commits to its parent");
+    }
+
+    #[test]
+    fn reduced_pow_stays_bound_to_parent_when_the_ring_fills() {
+        network(0.3, 1e9, 1e9, 0.0, 19);
+        for _ in 0..1000 {
+            let before = g().state.net.next_id;
+            advance(60.0);
+            let s = &g().state;
+            if s.net.next_id > before {
+                let last = &s.net.blocks[((s.net.next_id as u64 - 1) % RING as u64) as usize];
+                assert_eq!(last.parent, s.reserved[POW_PARENT]);
+                assert_eq!(last.height, s.reserved[POW_HEIGHT] + 1.0);
+                assert_eq!(last.node, s.reserved[POW_NODE]);
+            }
+        }
+        assert!(g().state.net.next_id > RING as f64);
+    }
+
+    #[test]
+    fn version_three_save_keeps_progress_and_migrates_only_once() {
+        network(0.3, 0.0, 0.0, 0.0, 13);
+        advance(600.0 * 20.0);
+        let s = &mut g().state;
+        s.reserved[1..].fill(0.0); // The spare slots of a pre-PoW version 3 save.
+        s.pending = 1.25;
+        let old = *s;
+        assert_eq!(state_check(), 1);
+        assert_eq!(g().state.pending, old.pending / POW_TRIALS_PER_BLOCK);
+        assert_eq!(g().state.height, old.height);
+        assert_eq!(g().state.earned_sat, old.earned_sat);
+        assert_eq!(g().state.sim_time, old.sim_time);
+        assert_eq!(g().state.rng, old.rng);
+        assert_eq!(g().state.net.next_id, old.net.next_id);
+        assert_eq!(g().state.reserved[POW_MARKER], 1.0);
+        assert_eq!(state_check(), 1);
+        assert_eq!(g().state.pending, old.pending / POW_TRIALS_PER_BLOCK);
+        g().state.reserved[POW_NONCE] = f64::NAN;
+        assert_eq!(state_check(), 0);
+    }
+
+    #[test]
+    fn reduced_pow_keeps_attempts_across_frame_boundaries_and_reload() {
+        network(0.3, 0.0, 0.0, 0.0, 42);
+        let initial = g().state;
+        advance(600.0 * 100.0);
+        let whole = g().state;
+        g().state = initial;
+        for _ in 0..600 {
+            advance(100.0);
+            assert_eq!(state_check(), 1); // Same path used by host save/load.
+        }
+        let split = g().state;
+        assert_eq!(whole.height, split.height);
+        assert_eq!(whole.blocks_me, split.blocks_me);
+        assert_eq!(whole.earned_sat, split.earned_sat);
+        assert_eq!(whole.rng, split.rng);
+        assert_eq!(whole.reserved, split.reserved);
+        assert!((whole.pending - split.pending).abs() < 1e-10);
+    }
+
+    #[test]
+    fn reduced_pow_keeps_poisson_variance_not_just_average_rate() {
+        network(0.3, 0.0, 0.0, 0.0, 51);
+        let mut sum = 0.0;
+        let mut squares = 0.0;
+        let n = 400;
+        for _ in 0..n {
+            let found = advance(600.0 * 100.0) as f64;
+            sum += found;
+            squares += found * found;
+        }
+        let mean = sum / n as f64;
+        let variance = squares / n as f64 - mean * mean;
+        assert!((mean - 100.0).abs() < 3.0, "mean {mean}");
+        assert!((variance / mean - 1.0).abs() < 0.25, "mean {mean}, variance {variance}");
+        let actual_share = get(3) / (get(3) + get(4));
+        assert!((actual_share - 0.3).abs() < 0.01, "share {actual_share}");
+    }
+
     #[test]
     fn mainnet_mean_interval_is_ten_minutes() {
         reset(7, 9);

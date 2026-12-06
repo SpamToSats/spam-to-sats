@@ -10,6 +10,7 @@ use std::path::PathBuf;
 pub const SAVE_FORMAT: u32 = 2;
 /// Real seconds of offline progress credited when the game is reopened.
 pub const OFFLINE_CAP_S: f64 = 24.0 * 3600.0;
+pub const MIN_CATCHUP_TICKS: u32 = 32;
 /// Price model: a lot pays itself back in this many simulated days at the
 /// era's opening network hash rate (before price growth).
 /// Blocks kept in the strip of the lab and of mainnet, to slide back over.
@@ -128,6 +129,8 @@ pub struct Save {
     pub format: u32,
     pub era: usize,
     pub saved_at: i64,
+    /// Offline time already granted but not yet processed; survives interruption.
+    pub catchup: Option<Catchup>,
     pub started_at: i64,
     pub core: String,
     pub core_seq: u64,
@@ -281,6 +284,10 @@ pub struct Save {
     /// Remaining normalized work and rewarded block counts, in MERGED order.
     pub merged_pending: [f64; 6],
     pub merged_blocks: [u64; 6],
+    /// Reduced-target attempt clocks; old saves stored successful-find clocks.
+    pub merged_pow: bool,
+    pub merged_nonce: [u64; 6],
+    pub merged_tip: [[u8; 32]; 6],
     /// Hardware ids retired for good, and the machines each had.
     pub retired: Vec<String>,
     pub retired_units: Vec<u64>,
@@ -499,10 +506,14 @@ pub struct Prefs {
     /// A chapter's opening film starts by itself. Off: the chapter card
     /// offers it, and the chapter can be played without it.
     pub autofilm: bool,
+    /// Maximum number of updates used to settle one absence.
+    pub offline_ticks: u32,
+    /// Preferred interval between interface updates, in milliseconds.
+    pub ui_interval_ms: u16,
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: true }
+        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: true, offline_ticks: 2000, ui_interval_ms: 33 }
     }
 }
 
@@ -546,7 +557,7 @@ pub struct Exploit {
 }
 
 /// Summary shown after the game settles time spent away.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Away {
     pub seconds: f64,
     pub speed: u32,
@@ -578,6 +589,22 @@ pub struct Away {
     pub pooled: bool,
 }
 
+/// A resumable offline calculation. Baselines keep the final summary accurate
+/// even when a save interrupts processing between two frames.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Catchup {
+    pub remaining: f64,
+    pub total: f64,
+    pub ticks_left: u32,
+    pub ticks_total: u32,
+    pub summary: Away,
+    wallet: u64,
+    pool: u64,
+    pool_blocks: u64,
+    found: u64,
+    mail_carry: f64,
+}
+
 pub struct Game {
     pub core: Core,
     pub s: Save,
@@ -603,6 +630,7 @@ pub struct Game {
     pub tap_count_session: u64,
     pub toast: Option<(String, i64, u8)>,
     pub away: Option<Away>,
+    catchup_started: bool,
     /// The halving that has just happened: (height, subsidy before, after).
     pub halving_card: Option<(u64, u64, u64)>,
     pub replay_note: u8,
@@ -713,6 +741,16 @@ pub fn btc(sat: u64) -> f64 {
 
 impl Game {
     pub fn open(path: &str, lang: &str, wasm: &[u8], now: i64) -> Result<Self, String> {
+        let mut g = Self::open_interactive(path, lang, wasm, now)?;
+        while g.catchup_active() {
+            g.catchup_step(now);
+        }
+        g.save(now);
+        Ok(g)
+    }
+
+    /// Product entry point: show the game before processing time spent away.
+    pub fn open_interactive(path: &str, lang: &str, wasm: &[u8], now: i64) -> Result<Self, String> {
         let dir = PathBuf::from(path);
         crate::store::init(&dir)?;
         let p: Prefs = crate::store::read(&dir, "prefs.json")
@@ -743,6 +781,7 @@ impl Game {
             tap_count_session: 0,
             toast: None,
             away: None,
+            catchup_started: false,
             halving_card: None,
             replay_note: 0,
             cinema: Default::default(),
@@ -941,6 +980,9 @@ impl Game {
                     base.immature_merged.clear();
                     base.merged_pending = [0.0; 6];
                     base.merged_blocks = [0; 6];
+                    base.merged_pow = true;
+                    base.merged_nonce = [0; 6];
+                    base.merged_tip = [[0; 32]; 6];
                     base.sat_ready = [0; 6];
                     base.sat_ready_value = [0; 6];
                     base.sat_pending.clear();
@@ -1043,7 +1085,7 @@ impl Game {
         // has passed there too, as if the game had been left alone.
         let gone = (now - left_at) as f64 / 1000.0;
         if self.kind() == Kind::Main && left_at > 0 && gone > 1.0 {
-            self.settle_away(gone, now);
+            self.queue_away(gone, now);
             self.save(now);
         }
         true
@@ -1081,7 +1123,7 @@ impl Game {
                 let away = ((now - s.saved_at).max(0) as f64 / 1000.0).min(self.offline_cap());
                 self.last_real = now;
                 if away >= 30.0 {
-                    self.settle_away(away, now);
+                    self.queue_away(away, now);
                 }
             }
             _ => {
@@ -1094,7 +1136,7 @@ impl Game {
             }
         }
         self.last_real = now;
-        self.rescue_stranded(now);
+        if !self.catchup_active() { self.rescue_stranded(now); }
         self.save(now);
         Ok(())
     }
@@ -1102,6 +1144,15 @@ impl Game {
         // Nothing has been published yet: a save from another revision of the
         // campaign simply starts a new one.
         if s.format != SAVE_FORMAT || s.data_rev != DATA_REV || s.era >= ERAS.len() {
+            return false;
+        }
+        let saved_speed = if ERAS[s.era].kind == Kind::Main
+            && (s.speeds.contains(&s.speed) || s.dev_used && s.speed == DEV_SPEED) { s.speed.max(1) } else { 1 };
+        if s.catchup.as_ref().is_some_and(|c| !c.remaining.is_finite() || !c.total.is_finite()
+            || c.remaining <= 0.0 || c.remaining > c.total || c.ticks_left == 0 || c.ticks_left > c.ticks_total
+            || c.summary.speed == 0 || c.summary.speed > DEV_SPEED || c.summary.speed != saved_speed
+            || !c.mail_carry.is_finite() || !(0.0..1.0).contains(&c.mail_carry)
+            || !c.summary.seconds.is_finite() || !c.summary.down_s.is_finite() || !c.summary.partial_s.is_finite()) {
             return false;
         }
         if s.rush_net.as_ref().is_some_and(|net| !net.valid_save(RUSH_NODES)) {
@@ -1112,6 +1163,7 @@ impl Game {
             return false;
         }
         self.s = s;
+        self.catchup_started = false;
         // Tables that have changed size since the save was written.
         self.s.power = self.s.power.min(POWER.len() - 1);
         // Staking is no longer something you do in the game: whatever an
@@ -2842,40 +2894,98 @@ impl Game {
         }
         sum
     }
-    pub fn settle_away(&mut self, seconds: f64, now: i64) {
-        let s = seconds.min(self.offline_cap());
-        let wallet = self.s.wallet;
-        let pool0 = self.s.total_pool;
-        let (pb0, pf0) = (self.s.pool_blocks, self.s.pool_found);
-        let main = self.kind() == Kind::Main;
-        let mut sum = Away { seconds: s, speed: self.speed(), h0: self.core.height(), pooled: self.pool_active(), ..Default::default() };
-        let part = self.step(s, now, true);
-        self.pps_acc = 0.0;
-        sum.own = part.own;
-        sum.net = part.net;
-        sum.stale = part.stale;
-        sum.retargets = part.retargets;
-        sum.emails = part.emails;
-        sum.halving = part.halving;
-        sum.down_s = part.down_s;
-        sum.partial_s = part.partial_s;
-        sum.node_fault = part.node_fault;
-        sum.dev_faults = part.dev_faults;
-        sum.auto = part.auto;
-        sum.outage = part.outage;
-        sum.outages = part.outages;
-        sum.net_outs = part.net_outs;
-        sum.h1 = self.core.height();
-        sum.pool_blocks = self.s.pool_blocks.saturating_sub(pb0);
-        sum.found = self.s.pool_found.saturating_sub(pf0);
-        sum.earned = self.s.wallet.saturating_sub(wallet);
-        sum.pool = self.s.total_pool.saturating_sub(pool0);
-        // Coming back always gets a welcome on mainnet; elsewhere only when
-        // something happened.
-        if s >= 20.0 && (main || sum.own + sum.net + sum.emails + sum.retargets as u64 > 0 || s >= 300.0) {
-            self.away = Some(sum);
+    /// Grant time once; unfinished work is saved separately from `saved_at`.
+    pub fn queue_away(&mut self, seconds: f64, now: i64) {
+        if !seconds.is_finite() || seconds <= 0.0 {
+            return;
         }
-        self.check_achievements(now);
+        let seconds = seconds.min(self.offline_cap());
+        let ticks = self.p.offline_ticks.clamp(100, 20_000).min(seconds.ceil().max(1.0) as u32);
+        if let Some(c) = &mut self.s.catchup {
+            c.remaining += seconds;
+            c.total += seconds;
+            c.summary.seconds += seconds;
+            c.ticks_left = c.ticks_left.saturating_add(ticks);
+            c.ticks_total = c.ticks_total.saturating_add(ticks);
+        } else {
+            let summary = Away { seconds, speed: self.speed(), h0: self.core.height(), pooled: self.pool_active(), ..Default::default() };
+            self.s.catchup = Some(Catchup {
+                remaining: seconds, total: seconds, ticks_left: ticks, ticks_total: ticks, summary,
+                wallet: self.s.wallet, pool: self.s.total_pool,
+                pool_blocks: self.s.pool_blocks, found: self.s.pool_found,
+                mail_carry: self.mail_carry,
+            });
+        }
+        self.away = None;
+        self.catchup_started = false;
+        self.last_real = now;
+    }
+    pub fn catchup_active(&self) -> bool {
+        self.s.catchup.is_some()
+    }
+    pub fn catchup_progress(&self) -> f64 {
+        self.s.catchup.as_ref().map(|c| (1.0 - c.remaining / c.total).clamp(0.0, 1.0)).unwrap_or(1.0)
+    }
+    pub fn catchup_ticks(&self) -> u32 {
+        self.s.catchup.as_ref().map(|c| c.ticks_left).unwrap_or(0)
+    }
+    pub fn ui_interval_ms(&self) -> u16 {
+        self.p.ui_interval_ms.clamp(16, 250)
+    }
+    pub fn catchup_boost(&mut self) {
+        if let Some(c) = &mut self.s.catchup {
+            if c.ticks_left > MIN_CATCHUP_TICKS {
+                c.ticks_left = c.ticks_left.div_ceil(2).max(MIN_CATCHUP_TICKS);
+            }
+        }
+    }
+    /// A coarser offline update changes sampling, never the time granted.
+    fn catchup_step(&mut self, now: i64) {
+        let Some(mut c) = self.s.catchup.take() else { return };
+        let seconds = if c.ticks_left <= 1 { c.remaining } else { c.remaining / f64::from(c.ticks_left) };
+        self.mail_carry = c.mail_carry;
+        let part = self.step(seconds, now, true);
+        c.mail_carry = self.mail_carry;
+        c.remaining = (c.remaining - seconds).max(0.0);
+        c.ticks_left = c.ticks_left.saturating_sub(1);
+        let sum = &mut c.summary;
+        sum.own += part.own;
+        sum.net += part.net;
+        sum.stale += part.stale;
+        sum.retargets += part.retargets;
+        sum.emails += part.emails;
+        sum.halving |= part.halving;
+        sum.down_s += part.down_s;
+        sum.partial_s += part.partial_s;
+        sum.node_fault |= part.node_fault;
+        sum.dev_faults += part.dev_faults;
+        sum.auto += part.auto;
+        sum.outage |= part.outage;
+        sum.outages += part.outages;
+        sum.net_outs += part.net_outs;
+        sum.h1 = self.core.height();
+        sum.pool_blocks = self.s.pool_blocks.saturating_sub(c.pool_blocks);
+        sum.found = self.s.pool_found.saturating_sub(c.found);
+        sum.earned = self.s.wallet.saturating_sub(c.wallet);
+        sum.pool = self.s.total_pool.saturating_sub(c.pool);
+        self.pps_acc = 0.0;
+        if c.remaining > 0.0 {
+            self.s.catchup = Some(c);
+        } else {
+            let show = sum.seconds >= 20.0 && (self.kind() == Kind::Main
+                || sum.own + sum.net + sum.emails + u64::from(sum.retargets) > 0 || sum.seconds >= 300.0);
+            if show { self.away = Some(c.summary); }
+            self.check_achievements(now);
+            self.rescue_stranded(now);
+        }
+    }
+    /// Synchronous entry point for developer tools and deterministic tests.
+    /// Product boot/resume uses `queue_away`, then processes it in `tick`.
+    pub fn settle_away(&mut self, seconds: f64, now: i64) {
+        self.queue_away(seconds, now);
+        while self.catchup_active() {
+            self.catchup_step(now);
+        }
     }
     /// The game stands still while a film is on screen and until the card
     /// that opens a chapter is dismissed.
@@ -2883,6 +2993,21 @@ impl Game {
         self.page == Page::Cinema || !self.era_card_seen || self.exploit_pending() || self.attack_unanswered()
     }
     pub fn tick(&mut self, now: i64) {
+        if self.catchup_active() {
+            self.last_real = now;
+            if !self.catchup_started {
+                self.catchup_started = true;
+                return; // Let the progress overlay appear before doing any work.
+            }
+            for _ in 0..16 {
+                self.catchup_step(now);
+                if !self.catchup_active() { break; }
+            }
+            if !self.catchup_active() || now - self.last_saved > 8000 {
+                self.save(now);
+            }
+            return;
+        }
         let dt = (now - self.last_real) as f64 / 1000.0;
         if dt < 0.0 {
             self.last_real = now;
@@ -2903,7 +3028,8 @@ impl Game {
         } else if dt > 5.0 {
             // The UI thread was asleep: treat it as time away.
             self.last_real = now;
-            self.settle_away(dt, now);
+            self.queue_away(dt, now);
+            self.save(now);
             return;
         } else if dt >= 0.03 {
             self.last_real = now;
@@ -3351,9 +3477,9 @@ impl Game {
         let mut found = 0;
         // 1997 stamps are SHA-1, as Hashcash was; everything after is Bitcoin's double SHA-256.
         self.core.set_rounds(if self.kind() == Kind::Mail { 0 } else { 2 });
-        if self.kind() == Kind::Mail && quiet && left > 4096 {
-            // Long absences: draw the number of valid stamps from the exact
-            // distribution instead of hashing millions of candidates.
+        if self.kind() == Kind::Mail && quiet && left >= 64 {
+            // Offline ticks split long absences into small batches. Sample the
+            // larger ones; tiny batches still hash to avoid Poisson clamp bias.
             let k = self.core.sample_successes(left as f64, self.mail_bits());
             for _ in 0..k {
                 self.s.emails_total += 1;

@@ -272,7 +272,7 @@
     box.appendChild(ta); box.appendChild(ok); document.body.appendChild(box);
     ta.focus(); ta.select();
   }
-  function ev(len) { act(outText(len)); }
+  function ev(len) { lastPaint = -Infinity; act(outText(len)); }
 
   // ---- Touch and mouse, as on the phone: a tap, a vertical drag that
   // scrolls (and keeps gliding), a sideways slide for films and chains.
@@ -329,8 +329,12 @@
   window.addEventListener('pagehide', function () { if (ready) ex.ha_flush(Date.now()); });
 
   // ---- The frame loop.
+  var lastPaint = -Infinity;
   function frame() {
     requestAnimationFrame(frame);
+    var paintAt = performance.now();
+    if (ready && paintAt - lastPaint < ex.ha_ui_interval()) return;
+    lastPaint = paintAt;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#05070b';
     ctx.fillRect(0, 0, canvas.width, canvas.height);

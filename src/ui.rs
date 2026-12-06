@@ -19,6 +19,12 @@ pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Ve
     let width = if wide { w } else { W };
     let right = width - W;
     let mut s = Scene::new();
+    if g.catchup_active() {
+        catchup_screen(g, &mut s, width, h);
+        let (out, hits) = s.finish();
+        g.hits = hits;
+        return out;
+    }
     crate::ambience::backdrop(g, &mut s, h, now);
     if wide {
         let mut backdrop = Scene::new();
@@ -240,6 +246,38 @@ fn shake_offset(g: &Game, now: i64) -> (f32, f32) {
         }
     }
     (0.0, 0.0)
+}
+
+/// Catching up is a blocking screen so purchases cannot change past work.
+fn catchup_screen(g: &mut Game, s: &mut Scene, w: f32, h: f32) {
+    g.overlay_scroll = 0.0;
+    g.overlay_max_scroll = 0.0;
+    g.attack.slider_width = None;
+    s.rect(0.0, 0.0, w, h, 0.0, BG);
+    let en = g.en();
+    let progress = g.catchup_progress().clamp(0.0, 1.0) as f32;
+    let mut card = Scene::new();
+    card.panel(0.0, 0.0, W, 260.0);
+    card.text(W / 2.0, 38.0, 23.0, 3, AMBER, if en { "Simulating…" } else { "Simulando…" });
+    card.para(24.0, 58.0, 12.0, 17.0, 46, 3, SOFT, if en {
+        "Working through what happened while you were away."
+    } else {
+        "Calculando lo que ocurrió mientras no estabas."
+    });
+    card.bar(24.0, 108.0, W - 48.0, 10.0, progress, AMBER);
+    card.text(W / 2.0, 148.0, 24.0, 3, TEXT, &format!("{:.0}%", (progress * 100.0).floor()));
+    let at_max = g.catchup_ticks() <= MIN_CATCHUP_TICKS;
+    card.button(24.0, 166.0, W - 48.0, 44.0,
+        if at_max { if en { "Maximum catch-up speed" } else { "Velocidad máxima de simulación" } }
+        else if en { "Simulate faster" } else { "Simular más rápido" },
+        "catchup_boost", if at_max { Btn::Off } else { Btn::Hot });
+    card.para(24.0, 226.0, 10.0, 14.0, 57, 2, DIM, if en {
+        "Half the remaining steps: less precision, same elapsed time."
+    } else {
+        "La mitad de pasos: menos precisión, el mismo tiempo simulado."
+    });
+    let scale = ((w - 24.0) / W).min((h - 24.0) / 260.0).min(1.0).max(0.1);
+    s.append_at(card, (w - W * scale) / 2.0, (h - 260.0 * scale) / 2.0, scale);
 }
 
 /// CRT scanlines drawn over a region.
@@ -754,9 +792,17 @@ fn ok(b: bool, yes: &str) -> String {
 }
 
 pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
+    let was_catching_up = g.catchup_active();
     g.tick(now);
     let Some(hit) = g.hits.iter().rev().find(|b| b.has(x, y)).cloned() else { return String::new() };
     let id = hit.id.as_str();
+    if was_catching_up || g.catchup_active() || id == "catchup_boost" {
+        if g.catchup_active() && id == "catchup_boost" {
+            g.catchup_boost();
+            return "click".into();
+        }
+        return String::new();
+    }
     if g.overlay_max_scroll > 0.0 {
         g.overlay_scroll = 0.0;
     }
@@ -764,6 +810,16 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         "atk:hashrate" => {
             g.attack.slider_width = None;
             ok(crate::attack::select_slider(g, f64::from((x - hit.x) / hit.w)), "click")
+        }
+        "offline_ticks" => {
+            g.p.offline_ticks = [100, 500, 2000, 10000, 20000].into_iter().find(|n| *n > g.p.offline_ticks).unwrap_or(100);
+            g.save_prefs();
+            "click".into()
+        }
+        "ui_interval" => {
+            g.p.ui_interval_ms = [16, 33, 50, 100, 250].into_iter().find(|n| *n > g.p.ui_interval_ms).unwrap_or(16);
+            g.save_prefs();
+            "settings".into()
         }
         "orientation" => {
             g.p.orientation = (g.p.orientation + 1) % 3;
@@ -1194,6 +1250,9 @@ fn nav_to(g: &mut Game, p: Page) -> String {
 }
 
 pub fn back(g: &mut Game, now: i64) -> (bool, String) {
+    if g.catchup_active() {
+        return (true, String::new());
+    }
     if g.donate_open {
         g.donate_open = false;
         return (true, String::new());
@@ -1426,7 +1485,7 @@ pub fn exploit_shown(g: &Game) -> bool {
 /// Only a slider under the pointer captures movement before the scroll gesture.
 pub fn begin_slide(g: &mut Game, x: f32, y: f32) -> bool {
     g.attack.slider_width = None;
-    if g.page != Page::Attack || g.attack.phase != crate::attack::Phase::Setup || g.overlay_max_scroll > 0.0 {
+    if g.catchup_active() || g.page != Page::Attack || g.attack.phase != crate::attack::Phase::Setup || g.overlay_max_scroll > 0.0 {
         return false;
     }
     let Some(hit) = g.hits.iter().rev().find(|b| b.has(x, y)).cloned() else { return false };
@@ -1439,7 +1498,7 @@ pub fn begin_slide(g: &mut Game, x: f32, y: f32) -> bool {
 
 /// A sideways slide: adjusts a captured slider, scrubs a film, or moves a chain.
 pub fn slide(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
-    if g.overlay_max_scroll > 0.0 {
+    if g.catchup_active() || g.overlay_max_scroll > 0.0 {
         return String::new();
     }
     match g.page {
@@ -1462,6 +1521,9 @@ pub fn slide(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
     }
 }
 pub fn drag(g: &mut Game, dy: f32) {
+    if g.catchup_active() {
+        return;
+    }
     if g.overlay_max_scroll > 0.0 {
         g.overlay_scroll = (g.overlay_scroll - dy).clamp(0.0, g.overlay_max_scroll);
     } else if g.page != Page::Mine && g.page != Page::Cinema {
@@ -1469,7 +1531,7 @@ pub fn drag(g: &mut Game, dy: f32) {
     }
 }
 pub fn immediate(g: &Game) -> bool {
-    g.overlay_max_scroll == 0.0 && g.halving_card.is_none() && !g.mature_open && !g.donate_open && !(g.s.visiting && g.replay_done_cached) && !exploit_shown(g) && !g.clock_open && !node_box_shown(g) && g.block_info.is_none() && g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() && !g.fx.iter().any(|f| matches!(f.kind, FxKind::Warp { .. }))
+    !g.catchup_active() && g.overlay_max_scroll == 0.0 && g.halving_card.is_none() && !g.mature_open && !g.donate_open && !(g.s.visiting && g.replay_done_cached) && !exploit_shown(g) && !g.clock_open && !node_box_shown(g) && g.block_info.is_none() && g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() && !g.fx.iter().any(|f| matches!(f.kind, FxKind::Warp { .. }))
 }
 
 /// A touched block shows its details after a moment, so that a finger that

@@ -766,7 +766,7 @@ impl Game {
         self.s.era_pool_fees += fee_part as u64;
         self.s.pool_last = pay as u64;
     }
-    /// One work clock per auxiliary chain; no BTC block or BTC payout is required.
+    /// SHA-256d attempts per auxiliary chain; no BTC block or payout is required.
     pub fn merged_work(&mut self, sim_dt: f64, me: f64) {
         if self.kind() != Kind::Main || !self.has("merged") || sim_dt <= 0.0 || me <= 0.0 {
             return;
@@ -774,6 +774,12 @@ impl Game {
         let difficulty = self.core.difficulty() * crate::sim::TWO_32;
         if !difficulty.is_finite() || difficulty <= 0.0 || !me.is_finite() || !sim_dt.is_finite() {
             return;
+        }
+        if !self.s.merged_pow {
+            for pending in &mut self.s.merged_pending {
+                *pending /= atlas_core::POW_TRIALS_PER_BLOCK;
+            }
+            self.s.merged_pow = true;
         }
         let h = self.core.height();
         let reward = self.core.subsidy_sat(h + 1) as f64 + self.fee_btc_now() * 1e8;
@@ -793,28 +799,35 @@ impl Game {
             // shortcut: calibrated work ratios replace full auxiliary networks;
             // use per-chain difficulty histories if those networks become playable.
             let mut work = hashes * sim_dt / difficulty * m.work_factor;
+            if !work.is_finite() || work <= 0.0 {
+                continue;
+            }
             let mut need = self.s.merged_pending[i];
             if !need.is_finite() || need <= 0.0 {
-                need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
+                need = -(1.0 - self.rand01().max(f64::EPSILON)).ln() / atlas_core::POW_TRIALS_PER_BLOCK;
             }
             let mut found = 0u64;
-            if work >= need {
+            while work >= need {
                 work -= need;
-                found = 1;
-                // Large offline/legacy-hardware batches use the core's normal
-                // approximation to Poisson counts, avoiding one loop per block.
-                if work >= 100.0 {
+                if self.s.merged_tip[i] == [0; 32] {
+                    self.s.merged_tip[i] = atlas_core::sha256d(&self.s.started_at.to_le_bytes());
+                }
+                let nonce = self.s.merged_nonce[i];
+                self.s.merged_nonce[i] = nonce.wrapping_add(1);
+                let hash = atlas_core::pow_hash(&self.s.merged_tip[i], i as u64, nonce);
+                if atlas_core::pow_valid(&hash) {
+                    self.s.merged_tip[i] = hash;
+                    found = found.saturating_add(1);
+                }
+                // shortcut: extreme legacy batches aggregate counts; replay every
+                // proof instead if auxiliary chain history becomes player-visible.
+                if work >= 10_000.0 {
                     let u = (1.0 - self.rand01()).max(f64::EPSILON);
                     let z = (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * self.rand01()).cos();
                     found = found.saturating_add((work + work.sqrt() * z).round().max(0.0) as u64);
                     work = 0.0;
                 }
-                need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
-                while work >= need {
-                    work -= need;
-                    found += 1;
-                    need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
-                }
+                need = -(1.0 - self.rand01().max(f64::EPSILON)).ln() / atlas_core::POW_TRIALS_PER_BLOCK;
             }
             self.s.merged_pending[i] = need - work;
             if found == 0 {

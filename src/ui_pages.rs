@@ -928,6 +928,18 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     }
     y = toggle_row(s, y, if en { "Reduced motion" } else { "Movimiento reducido" }, v(g.p.reduced), g.p.reduced, "motion");
     y += 4.0;
+    s.button(X, y, WW, 46.0, &format!("{}: {}", if en { "Offline simulation ticks" } else { "Ticks de simulación sin conexión" }, g.p.offline_ticks), "offline_ticks", Btn::Plain);
+    y = s.para(X + 2.0, y + 60.0, 10.5, 15.0, 58, 4, DIM, if en {
+        "More ticks give finer results when catching up. Fewer ticks finish sooner with less precision. Both simulate the same time away."
+    } else {
+        "Más ticks dan resultados más precisos al volver. Menos ticks terminan antes con menos precisión. Ambos simulan el mismo tiempo de ausencia."
+    }) + 12.0;
+    s.button(X, y, WW, 46.0, &format!("{}: {} ms", if en { "UI update interval" } else { "Intervalo de actualización visual" }, g.p.ui_interval_ms), "ui_interval", Btn::Plain);
+    y = s.para(X + 2.0, y + 60.0, 10.5, 15.0, 58, 4, DIM, if en {
+        "A shorter interval makes animations smoother but uses more battery. This does not change mining speed."
+    } else {
+        "Un intervalo menor da más fluidez, pero consume más batería. No cambia la velocidad de minado."
+    }) + 12.0;
     if cfg!(not(target_arch = "wasm32")) {
         y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 9, DIM, if en { "With the game closed, your phone tells you when the node goes down, miners stop or the power is cut, unless a watchdog deals with it. If no alert ever arrives, allow notifications for Spam to Sats in Android's settings." } else { "Con el juego cerrado, el móvil te avisa cuando se cae el nodo, se paran mineros o hay un apagón, salvo que un watchdog lo resuelva. Si no te llega ningún aviso, permite las notificaciones de Spam to Sats en los ajustes de Android." }) + 8.0;
     }
@@ -938,9 +950,9 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     s.button(X, y, WW, 42.0, if armed { if en { "Tap again to ERASE the campaign" } else { "Toca otra vez para BORRAR la campaña" } } else if en { "Erase campaign…" } else { "Borrar campaña…" }, if armed { "reset_yes" } else { "reset_ask" }, Btn::Danger);
     y += 58.0;
     y = s.para(X + 2.0, y, 11.0, 16.0, 56, 9, SOFT, if en {
-        "Spam to Sats is a simulation. No real mining, wallet or network connection is used. Every manual tap computes one real hash (SHA-1 for the 1997 stamps, double SHA-256 from then on); automatic work is simulated statistically. BTC here is simulated and only comes from your own accepted blocks. Your machines keep working for up to 24 hours while the game is closed."
+        "Spam to Sats simulates mining; it does not mine on Bitcoin's network. Bitcoin block searches use real SHA-256d with a reduced target, and Hashcash uses SHA-1. Some background systems use statistical approximations. All rewards are simulated. Offline progress starts with a 24-hour limit."
     } else {
-        "Spam to Sats es una simulación. No hay minería real, cartera ni conexión de red. Cada toque calcula un hash real (SHA-1 en los sellos de 1997, doble SHA-256 a partir de ahí); el trabajo automático se simula estadísticamente. Los BTC son simulados y solo salen de tus bloques aceptados. Tus máquinas siguen trabajando hasta 24 horas con el juego cerrado."
+        "Spam to Sats simula la minería; no mina en la red de Bitcoin. La búsqueda de bloques Bitcoin usa SHA-256d real con un objetivo reducido, y Hashcash usa SHA-1. Algunos sistemas en segundo plano usan aproximaciones estadísticas. Todas las recompensas son simuladas. El progreso sin conexión empieza con un límite de 24 horas."
     });
     s.text(X + 2.0, y + 12.0, 9.0, 2, DIM, &format!("SPAM TO SATS {} · RUST + WASM CORE · FONTS: OFL", app_version()));
     s.hit(X, y - 4.0, WW, 26.0, "devtap");

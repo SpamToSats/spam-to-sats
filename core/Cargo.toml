@@ -2,10 +2,14 @@
 name = "atlas_core"
 version = "2.2.0"
 edition = "2021"
-description = "Spam to Sats simulation core: SHA-256 trials and a Poisson block process. Compiled to WebAssembly."
+description = "Spam to Sats simulation core: SHA-256d mining with a reduced proof-of-work target. Compiled to WebAssembly."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[features]
+# Android/desktop Wasmi bridge: reuse the native hash function.
+host_hash = []
 
 [profile.release]
 opt-level = "s"

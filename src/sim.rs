@@ -57,7 +57,7 @@ pub struct Event {
 #[cfg(not(target_arch = "wasm32"))]
 mod host {
     use super::*;
-    use wasmi::{Engine, Linker, Memory, Module, Store, TypedFunc};
+    use wasmi::{Caller, Engine, Linker, Memory, Module, Store, TypedFunc};
 
     pub struct Core {
         st: Store<()>,
@@ -90,7 +90,21 @@ mod host {
             let engine = Engine::default();
             let module = Module::new(&engine, wasm).map_err(|e| e.to_string())?;
             let mut st = Store::new(&engine, ());
-            let inst = Linker::<()>::new(&engine)
+            let mut linker = Linker::<()>::new(&engine);
+            linker.func_wrap("env", "sha256", |mut caller: Caller<'_, ()>, input: i32, len: i32, output: i32| -> Result<(), wasmi::Error> {
+                let memory = caller.get_export("memory").and_then(|e| e.into_memory()).ok_or_else(|| wasmi::Error::new("hash memory missing"))?;
+                let start = input as u32 as usize;
+                let len = len as u32 as usize;
+                // The core hashes at most its 512-byte input buffer.
+                if len > 512 {
+                    return Err(wasmi::Error::new("hash input too large"));
+                }
+                let end = start.checked_add(len).ok_or_else(|| wasmi::Error::new("hash input overflow"))?;
+                let data = memory.data(&caller).get(start..end).ok_or_else(|| wasmi::Error::new("hash input out of bounds"))?;
+                let hash = atlas_core::sha256(data);
+                memory.write(&mut caller, output as u32 as usize, &hash).map_err(|_| wasmi::Error::new("hash output out of bounds"))
+            }).map_err(|e| e.to_string())?;
+            let inst = linker
                 .instantiate(&mut st, &module)
                 .and_then(|i| i.start(&mut st))
                 .map_err(|e| e.to_string())?;
@@ -230,7 +244,8 @@ mod host {
             let _ = self.mem.read(&self.st, self.f_state as usize, &mut v);
             v
         }
-        /// Restore a saved state; returns false (and keeps the old one) if invalid.
+        /// Restore a saved state; the core migrates older version-3 attempt clocks.
+        /// Returns false (and keeps the old one) if invalid.
         pub fn load_state(&mut self, bytes: &[u8]) -> bool {
             if bytes.len() != self.state_len as usize {
                 return false;
@@ -355,7 +370,8 @@ mod host {
             let n = c::state_len() as usize;
             unsafe { std::slice::from_raw_parts(c::state_ptr(), n).to_vec() }
         }
-        /// Restore a saved state; returns false (and keeps the old one) if invalid.
+        /// Restore a saved state; the core migrates older version-3 attempt clocks.
+        /// Returns false (and keeps the old one) if invalid.
         pub fn load_state(&mut self, bytes: &[u8]) -> bool {
             if bytes.len() != c::state_len() as usize {
                 return false;

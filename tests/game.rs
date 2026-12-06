@@ -3466,6 +3466,13 @@ fn the_campaign_keeps_mining_while_a_lab_is_replayed_and_a_finished_replay_stops
     let back = T + 2 * 3_600_000;
     g.last_real = back;
     assert!(g.return_home(back));
+    assert!(g.catchup_active(), "returning shows progress before settling the campaign");
+    assert_eq!(g.core.height(), h0, "returning does not block on the whole absence");
+    for _ in 0..2000 {
+        if !g.catchup_active() { break; }
+        g.tick(back);
+    }
+    assert!(!g.catchup_active(), "queued campaign progress finishes");
     assert!(g.core.height() > h0 + 50, "mainnet moved on: {} -> {}", h0, g.core.height());
     assert!(g.away.is_some(), "and says what happened meanwhile");
     // A replay with every goal done stands still and offers the way out.

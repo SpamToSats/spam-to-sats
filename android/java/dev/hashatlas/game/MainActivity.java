@@ -577,7 +577,7 @@ public final class MainActivity extends Activity {
                 c.drawText("....".substring(0, (int) ((now / 300) % 4)), logicalW / 2f, logicalH * 0.42f + 58, p);
             }
             c.restoreToCount(base);
-            // 60 fps while mining, 30 fps on menus and films: plenty, and kinder to the battery.
+            // The same saved UI interval controls Android and the web.
             if (flingV != 0 && ready && !busy) {
                 long t = android.os.SystemClock.uptimeMillis();
                 float dt = Math.min(48, t - flingAt);
@@ -586,9 +586,8 @@ public final class MainActivity extends Activity {
                 // Friction: the glide loses half its speed about every quarter of a second.
                 flingV *= (float) Math.exp(-dt / 340.0);
                 if (Math.abs(flingV) < 0.03f) flingV = 0;
-                if (!paused) { postInvalidateOnAnimation(); return; }
             }
-            if (!paused) postInvalidateDelayed(ready && !busy && Native.immediate() ? 15 : 32);
+            if (!paused) postInvalidateDelayed(ready && !busy ? Native.uiInterval() : 33);
         }
 
         // DrawList.Painter -------------------------------------------------

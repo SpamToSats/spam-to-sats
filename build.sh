@@ -37,7 +37,7 @@ EOF
 chmod +x "$LINKER"
 
 echo "== 1/6 simulation core (wasm)"
-(cd core && cargo build --release --target wasm32-unknown-unknown)
+(cd core && cargo build --release --target wasm32-unknown-unknown --features host_hash)
 cp core/target/wasm32-unknown-unknown/release/atlas_core.wasm android/assets/core.wasm
 
 echo "== 2/6 tests"

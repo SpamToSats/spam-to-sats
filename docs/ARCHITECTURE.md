@@ -21,9 +21,9 @@ The game never reads the clock: the host passes `now` in milliseconds. That is w
 
 ## The simulation core
 
-`core/` is a separate crate with no dependencies. It implements SHA-1, SHA-256, the block arrival process (`rate = total hash rate ÷ (difficulty × 2³²)`), retargeting, the subsidy schedule, stale blocks and a small event ring. Its entire state is a fixed-size byte array with a checksum, which is what gets saved.
+`core/` is a separate crate with no dependencies. It implements SHA-1, SHA-256, reduced-target SHA-256d trials ([mining model](MINING-MODEL.md)), retargeting, the subsidy schedule, stale blocks and a small event ring. Its entire state is a fixed-size byte array with a checksum, which is what gets saved.
 
-- **Android / desktop:** the core is compiled to `android/assets/core.wasm` and run with the `wasmi` interpreter (`src/sim.rs`, `mod host` for native targets). The game cannot reach into it except through its exported functions.
+- **Android / desktop:** the core is compiled to `android/assets/core.wasm` and run with the `wasmi` interpreter (`src/sim.rs`, `mod host` for native targets). The game cannot reach into it except through its exported functions. The `host_hash` core build imports a bounds-checked SHA-256 callback using the same Rust implementation compiled natively; it avoids interpreting every compression round. Block scheduling and acceptance stay inside the core.
 - **Web:** the game is already WebAssembly, so the same crate is linked as a normal dependency and called directly (`mod host` for `wasm32`). Running an interpreter inside WebAssembly would only add weight.
 
 `src/forknet.rs` is a second, small simulator: a handful of nodes passing blocks to each other with a delay, each choosing the longest chain it has seen. It runs the fast-machine workshop, the two chain-repair chapters and the 51% attack lab, so that those outcomes come from nodes following the rule and not from a formula.
@@ -53,4 +53,4 @@ All text is in the source, in Spanish and English side by side (`l!("…", "…"
 
 ## Saves
 
-`Save` (in `game.rs`) is one JSON document. The game has never been published before 1.0.0, so there are no migrations: a save from an incompatible revision is set aside under another name, never overwritten, and a new campaign starts. Tables that change size are clamped on load.
+`Save` (in `game.rs`) is one JSON document. Compatible updates migrate new fields while preserving progress and balances. Invalid or incompatible saves are set aside under another name, never overwritten. Tables that change size are clamped on load.

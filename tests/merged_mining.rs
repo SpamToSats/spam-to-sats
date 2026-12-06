@@ -16,6 +16,7 @@ fn fresh(name: &str) -> Game {
     g.s.next_dev_fault = i64::MAX / 2;
     g.s.next_outage = i64::MAX / 2;
     g.s.merged_pending = [1e100; 6];
+    g.s.merged_pow = true;
     g
 }
 fn chain(id: &str) -> usize {
@@ -30,6 +31,8 @@ fn duration(g: &mut Game, me: f64, i: usize, work: f64) -> f64 {
 }
 fn one_find(g: &mut Game, id: &str) {
     let i = chain(id);
+    let parent = if g.s.merged_tip[i] == [0; 32] { atlas_core::sha256d(&g.s.started_at.to_le_bytes()) } else { g.s.merged_tip[i] };
+    g.s.merged_nonce[i] = (g.s.merged_nonce[i]..).find(|&nonce| atlas_core::pow_valid(&atlas_core::pow_hash(&parent, i as u64, nonce))).unwrap();
     g.s.merged_pending = [1e100; 6];
     g.s.merged_pending[i] = 1e-8;
     let me = g.core.difficulty() * sim::TWO_32;
@@ -129,6 +132,8 @@ fn reload_preserves_auxiliary_work_and_old_saves_default_without_losing_inventor
     let mut reopened = Game::open(g.dir.to_str().unwrap(), "en", WASM, T).unwrap();
     assert_eq!(g.s.merged_pending, reopened.s.merged_pending);
     assert_eq!(g.s.merged_blocks, reopened.s.merged_blocks);
+    assert_eq!(g.s.merged_nonce, reopened.s.merged_nonce);
+    assert_eq!(g.s.merged_tip, reopened.s.merged_tip);
     assert_eq!(g.s.immature_merged, reopened.s.immature_merged);
     let i = chain("fractal");
     let me = g.core.difficulty() * sim::TWO_32;
@@ -137,14 +142,81 @@ fn reload_preserves_auxiliary_work_and_old_saves_default_without_losing_inventor
     reopened.merged_work(dt, me);
     assert_eq!(g.s.merged_blocks, reopened.s.merged_blocks, "loading does not reroll the next find");
     assert_eq!(g.s.merged_pending, reopened.s.merged_pending);
+    assert_eq!(g.s.merged_nonce, reopened.s.merged_nonce);
+    assert_eq!(g.s.merged_tip, reopened.s.merged_tip);
     let mut old: serde_json::Value = serde_json::from_str(&g.snapshot(T)).unwrap();
     old.as_object_mut().unwrap().remove("merged_pending");
     old.as_object_mut().unwrap().remove("merged_blocks");
+    for key in ["merged_pow", "merged_nonce", "merged_tip"] {
+        old.as_object_mut().unwrap().remove(key);
+    }
     let old: Save = serde_json::from_value(old).unwrap();
     assert!(reopened.accept(old));
     assert_eq!(reopened.s.merged_pending, [0.0; 6]);
     assert_eq!(reopened.s.merged_blocks, [0; 6]);
+    assert!(!reopened.s.merged_pow);
     assert_eq!(reopened.s.immature_merged, g.s.immature_merged, "old pending rewards survive");
+}
+
+#[test]
+fn auxiliary_hash_must_meet_target_before_a_reward_exists() {
+    let mut g = fresh("real-pow");
+    let i = chain("namecoin");
+    let parent = atlas_core::sha256d(&g.s.started_at.to_le_bytes());
+    let nonce = (0..).find(|&n| !atlas_core::pow_valid(&atlas_core::pow_hash(&parent, i as u64, n))).unwrap();
+    g.s.merged_nonce[i] = nonce;
+    g.s.merged_pending[i] = 1e-8;
+    let me = g.core.difficulty() * sim::TWO_32;
+    let dt = duration(&mut g, me, i, 2e-8);
+    g.merged_work(dt, me);
+    assert_eq!(g.s.merged_nonce[i], nonce + 1);
+    assert_eq!(g.s.merged_blocks[i], 0, "a scheduled attempt is not a block");
+    assert_eq!(g.s.merged_tip[i], parent);
+    assert_eq!(g.immature_merged_total(), 0.0);
+    one_find(&mut g, "namecoin");
+    let proof = atlas_core::pow_hash(&parent, i as u64, g.s.merged_nonce[i] - 1);
+    assert!(atlas_core::pow_valid(&proof));
+    assert_eq!(g.s.merged_tip[i], proof, "the accepted hash becomes the parent");
+    assert_eq!(g.s.merged_blocks[i], 1);
+}
+
+#[test]
+fn previous_auxiliary_clock_migrates_once_without_touching_balances() {
+    let mut g = fresh("pow-migration");
+    let i = chain("namecoin");
+    g.s.merged_pow = false;
+    g.s.merged_pending[i] = 8.0;
+    g.s.merged_bag = 1234.0;
+    g.s.immature_merged.push((g.core.height(), 567.0));
+    let me = g.core.difficulty() * sim::TWO_32;
+    let dt = duration(&mut g, me, i, 0.25);
+    g.merged_work(dt, me);
+    assert!(g.s.merged_pow);
+    assert!((g.s.merged_pending[i] - 1.75).abs() < 1e-12);
+    g.merged_work(dt, me);
+    assert!((g.s.merged_pending[i] - 1.5).abs() < 1e-12);
+    assert_eq!(g.s.merged_bag, 1234.0);
+    assert_eq!(g.immature_merged_total(), 567.0);
+    assert_eq!(g.s.merged_nonce[i], 0);
+}
+
+#[test]
+fn auxiliary_attempts_do_not_depend_on_frame_size() {
+    let mut batch = fresh("pow-batch");
+    let mut frames = fresh("pow-frames");
+    let i = chain("namecoin");
+    batch.s.merged_pending[i] = 0.25;
+    frames.s = batch.s.clone();
+    let me = batch.core.difficulty() * sim::TWO_32;
+    let dt = duration(&mut batch, me, i, 20.0);
+    batch.merged_work(dt, me);
+    for _ in 0..100 {
+        frames.merged_work(dt / 100.0, me);
+    }
+    assert_eq!(batch.s.merged_blocks, frames.s.merged_blocks);
+    assert_eq!(batch.s.merged_nonce, frames.s.merged_nonce);
+    assert_eq!(batch.s.merged_tip, frames.s.merged_tip);
+    assert!((batch.s.merged_pending[i] - frames.s.merged_pending[i]).abs() < 1e-10);
 }
 
 #[test]

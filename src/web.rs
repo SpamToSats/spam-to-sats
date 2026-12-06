@@ -54,7 +54,7 @@ pub unsafe extern "C" fn ha_preload(name: *const u8, name_len: usize, data: *con
 pub unsafe extern "C" fn ha_boot(lang: *const u8, lang_len: usize, now: f64) -> usize {
     let lang = text(lang, lang_len);
     let now = now as i64;
-    let ev = match Game::open("", &lang, &[], now) {
+    let ev = match Game::open_interactive("", &lang, &[], now) {
         Ok(mut g) => {
             let ev = startup(&mut g, now);
             *GAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(g);
@@ -106,7 +106,7 @@ pub extern "C" fn ha_resume(now: f64) {
         let dt = (now - g.last_real) as f64 / 1000.0;
         g.last_real = now;
         if dt > 1.0 {
-            g.settle_away(dt, now);
+            g.queue_away(dt, now);
         }
         g.save(now);
     });
@@ -150,4 +150,9 @@ pub extern "C" fn ha_ambience() -> i32 {
 #[no_mangle]
 pub extern "C" fn ha_flags() -> i32 {
     with(|g| (!g.p.muted) as i32 | ((g.p.haptics as i32) << 1) | ((g.p.awake as i32) << 2) | ((g.p.fullscreen as i32) << 3) | ((if g.p.orientation <= 2 { g.p.orientation as i32 } else { 0 }) << 4)).unwrap_or(3)
+}
+
+#[no_mangle]
+pub extern "C" fn ha_ui_interval() -> i32 {
+    with(|g| i32::from(g.ui_interval_ms())).unwrap_or(33)
 }

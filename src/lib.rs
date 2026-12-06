@@ -69,7 +69,7 @@ mod android {
         let path = jget(&mut e, &path);
         let lang = jget(&mut e, &lang);
         let Ok(bytes) = e.convert_byte_array(wasm) else { return jout(&e, "error:core asset missing") };
-        match Game::open(&path, &lang, &bytes, now) {
+        match Game::open_interactive(&path, &lang, &bytes, now) {
             Ok(mut g) => {
                 let ev = startup(&mut g, now);
                 *GAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(g);
@@ -116,6 +116,10 @@ mod android {
         with(|g| ui::immediate(g)).unwrap_or(false) as jboolean
     }
     #[no_mangle]
+    pub extern "system" fn Java_dev_hashatlas_game_Native_uiInterval(_: JNIEnv, _: JClass) -> jint {
+        with(|g| jint::from(g.ui_interval_ms())).unwrap_or(33)
+    }
+    #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_flush(_: JNIEnv, _: JClass, now: jlong) {
         with(|g| {
             g.tick(now);
@@ -128,7 +132,7 @@ mod android {
             let dt = (now - g.last_real) as f64 / 1000.0;
             g.last_real = now;
             if dt > 1.0 {
-                g.settle_away(dt, now);
+                g.queue_away(dt, now);
             }
             g.save(now);
         });
