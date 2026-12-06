@@ -129,16 +129,8 @@ impl Game {
         let h = self.core.height();
         self.s.sat_pending.iter().map(|b| b.height.saturating_add(COINBASE_MATURITY).saturating_sub(h)).min()
     }
-    pub fn sats_auto(&self, category: usize) -> bool {
-        category < CATS.len() && self.s.sat_auto[category] && self.autodump_owned()
-    }
-    pub fn toggle_sats_auto(&mut self, category: usize) -> bool {
-        if category >= CATS.len() || !self.autodump_owned() { return false; }
-        self.s.sat_auto[category] = !self.s.sat_auto[category];
-        if self.s.sat_auto[category] { self.sell_sats(category); }
-        true
-    }
-    fn promote_sats(&mut self, all: bool) {
+    /// Maturity unlocks holdings; special sats are only sold manually.
+    pub fn mature_sats(&mut self, all: bool) {
         let h = self.core.height();
         let mut pending = Vec::new();
         for batch in std::mem::take(&mut self.s.sat_pending) {
@@ -154,19 +146,13 @@ impl Game {
     /// Only mature holdings are sold. Lifetime discoveries remain unchanged.
     pub fn sell_sats(&mut self, category: usize) -> u64 {
         if category >= CATS.len() { return 0; }
-        self.promote_sats(false);
+        self.mature_sats(false);
         let value = self.s.sat_ready_value[category];
         self.s.sat_ready[category] = 0;
         self.s.sat_ready_value[category] = 0;
         self.s.wallet = self.s.wallet.saturating_add(value);
         self.s.sat_sold = self.s.sat_sold.saturating_add(value);
         value
-    }
-    pub fn mature_sats(&mut self, all: bool) {
-        self.promote_sats(all);
-        for i in 0..CATS.len() {
-            if self.sats_auto(i) { self.sell_sats(i); }
-        }
     }
     /// 0: nothing; 1: the handbook's rarities; 2: marketplace categories too.
     pub fn sat_level(&self) -> u8 {
@@ -275,9 +261,9 @@ pub fn card(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
         return y + 78.0;
     }
     y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 6, SOFT, if en {
-        "Keep the special sats from your solo blocks, or sell each category when its coinbase matures after 100 blocks. Auto sells that category as soon as it matures. It starts off: you choose what to keep."
+        "Keep the special sats from your solo blocks. After 100 blocks of coinbase maturity, you can sell each category with its Sell button. Until then they are locked; once mature, they stay in your collection until you choose to sell."
     } else {
-        "Guarda los sats especiales de tus bloques en solitario o vende cada categoría cuando su coinbase madure tras 100 bloques. Auto vende esa categoría en cuanto madura. Empieza desactivado: tú eliges qué guardar."
+        "Guarda los sats especiales de tus bloques en solitario. Tras madurar 100 bloques, puedes vender cada categoría con su botón Vender. Mientras maduran están bloqueados; después se quedan en tu colección hasta que decidas venderlos."
     }) + 8.0;
     let groups: [(&str, &str, &[usize], bool); 2] = [
         (if en { "ORDINALS HANDBOOK" } else { "MANUAL DE ORDINALES" }, CYAN, &[UNCOMMON, RARE, EPIC], true),
@@ -300,29 +286,18 @@ pub fn card(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
             let (ready, pending, value) = g.sat_inventory(i);
             let found = g.s.sat_counts.get(i).copied().unwrap_or(0);
             s.text_w(X + 14.0, yy + 12.0, 13.0, 1, TEXT, c.name.get(en), 150.0);
-            s.text_w(X + WW - 14.0, yy + 12.0, 9.0, 7, SOFT, &format!("{} {}", fmt_int(found, en), if en { "found" } else { "encontrados" }), 160.0);
+            s.text_w(X + WW - 14.0, yy + 12.0, 9.0, 7, SOFT, &format!("{} {}", fmt_int(found, en), if en { "found" } else if found == 1 { "encontrado" } else { "encontrados" }), 160.0);
             s.text_w(X + 14.0, yy + 28.0, 9.5, 0, SOFT, c.what.get(en), WW - 28.0);
             s.text_w(X + 14.0, yy + 44.0, 10.0, 0, if ready > 0 { GREEN } else { SOFT }, &if en {
                 format!("{} ready · {} maturing", fmt_int(ready, en), fmt_int(pending, en))
             } else {
                 format!("{} disponibles · {} madurando", fmt_int(ready, en), fmt_int(pending, en))
             }, WW - 28.0);
-            let bw = (WW - 36.0) / 2.0;
             let sell = if ready > 0 { format!("{} · {}", if en { "Sell" } else { "Vender" }, fmt_btc(value, en)) } else { (if en { "Sell" } else { "Vender" }).to_string() };
-            s.button(X + 14.0, yy + 51.0, bw, 40.0, &sell, &format!("sats:sell:{i}"), if ready > 0 { Btn::Hot } else { Btn::Off });
-            let auto = g.sats_auto(i);
-            let label = if auto { "Auto: ON" } else { "Auto: OFF" };
-            s.button(X + 22.0 + bw, yy + 51.0, bw, 40.0, label, &format!("sats:auto:{i}"), if !g.autodump_owned() { Btn::Off } else if auto { Btn::Hot } else { Btn::Plain });
+            s.button(X + 14.0, yy + 51.0, WW - 28.0, 40.0, &sell, &format!("sats:sell:{i}"), if ready > 0 { Btn::Hot } else { Btn::Off });
             yy += 102.0;
         }
         y += ch + 8.0;
-    }
-    if !g.autodump_owned() {
-        y = s.para(X + 2.0, y + 6.0, 10.5, 15.0, 58, 3, AMBER, if en {
-            "Research «Auto-dumper» to enable automatic sales. You can always sell mature sats manually."
-        } else {
-            "Investiga «Autodumpeador» para activar la venta automática. Siempre puedes vender a mano los sats maduros."
-        }) + 6.0;
     }
     let (ready, pending, value) = (0..CATS.len()).map(|i| g.sat_inventory(i)).fold((0u64, 0u64, 0u64), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
     s.card(X, y, WW, 88.0, PURPLE);

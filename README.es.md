@@ -12,7 +12,7 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 - **21 capítulos, 45 vídeos cortos, una enciclopedia de 62 conceptos** con código real (de Bitcoin v0.1.5 a Bitcoin Core 30, BOLT 3, BIP) **y 15 entradas de código fuente comentado**, preguntas, logros y un laboratorio de ataque del 51 %.
 - **El inglés es el idioma principal, con traducción al español.** La narración es en inglés; los subtítulos siguen el idioma de la interfaz.
 
-En el laboratorio de ataques a BCH puedes ajustar el hashrate que desvías. Los sats especiales de tus bloques en solitario se guardan: tras madurar 100 bloques puedes conservarlos, venderlos a mano o activar el autodumpeador por categoría.
+En el laboratorio de ataques a BCH puedes ajustar el hashrate que desvías. Los sats especiales de tus bloques en solitario se guardan: tras madurar 100 bloques puedes conservarlos o vender cada categoría a mano.
 
 ## Cómo conseguirlo
 

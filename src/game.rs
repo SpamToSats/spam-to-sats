@@ -262,8 +262,6 @@ pub struct Save {
     pub sat_ready_value: [u64; 6],
     /// Newly found sats stay locked until their own coinbase matures.
     pub sat_pending: Vec<crate::sats::SatBatch>,
-    /// Optional sale automation per category, independent of merged mining.
-    pub sat_auto: [bool; 6],
     /// Proceeds actually received from the new special-sat inventory.
     pub sat_sold: u64,
     pub sat_scan_h: u64,
@@ -942,7 +940,6 @@ impl Game {
                     base.sat_ready = [0; 6];
                     base.sat_ready_value = [0; 6];
                     base.sat_pending.clear();
-                    base.sat_auto = [false; 6];
                     base.sat_sold = 0;
                     base.sat_scan_h = 0;
                     base.stake = 0;

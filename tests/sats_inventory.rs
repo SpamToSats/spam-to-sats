@@ -108,39 +108,28 @@ fn holdings_are_unique_mature_at_100_blocks_and_can_only_be_sold_once() {
 }
 
 #[test]
-fn optional_sats_auto_sales_are_per_category_and_independent_of_altcoins() {
-    let mut g = fresh("auto");
-    found(&mut g, 850_000, true);
-    assert!(!g.toggle_sats_auto(UNCOMMON), "automation must be owned first");
-    g.s.research.push("autodump".into());
-    g.s.autodump_off = true;
-    assert!(g.toggle_sats_auto(UNCOMMON));
-    assert!(g.sats_auto(UNCOMMON));
-    assert!(!g.autodump(), "enabling one sat category leaves altcoin automation off");
-    assert!(!g.sats_auto(ALPHA));
-    assert_eq!(g.s.wallet, 0, "automation cannot bypass maturity");
-    g.s.merged_bag = 12_345.0;
-    height(&mut g, 850_100);
-    g.mature(false);
-    let proceeds = CATS[ALPHA].value.max(CATS[UNCOMMON].value) - SPLIT_COST;
-    assert_eq!(g.s.wallet, proceeds);
-    assert_eq!(g.sat_inventory(UNCOMMON).0, 0);
-    assert_eq!(held(&mut g), 7, "unselected categories remain in inventory");
-    assert_eq!(g.s.merged_bag, 12_345.0);
-    assert_eq!(g.dump(), 12_345);
-    assert_eq!(held(&mut g), 7, "the altcoin sell button does not sell sats");
-    assert!(g.toggle_sats_auto(UNCOMMON));
-    assert!(!g.sats_auto(UNCOMMON));
-    g.s.autodump_off = false;
-    found(&mut g, 850_101, true);
-    height(&mut g, 850_201);
-    g.mature(false);
-    assert_eq!(g.sat_inventory(UNCOMMON).0, 1, "global auto-dumper does not sell disabled sats");
-    let before = g.s.wallet;
-    assert!(g.toggle_sats_auto(UNCOMMON));
-    assert!(g.s.wallet > before, "enabling automation sells already-mature holdings");
-    assert!(!g.toggle_sats_auto(CATS.len()));
-    assert_eq!(g.sell_sats(CATS.len()), 0);
+fn sats_require_manual_sales_regardless_of_the_altcoin_auto_dumper() {
+    for (owned, off) in [(false, false), (true, true), (true, false)] {
+        let mut g = fresh(&format!("altcoin-auto-{owned}-{off}"));
+        found(&mut g, 850_000, true);
+        if owned { g.s.research.push("autodump".into()); }
+        g.s.autodump_off = off;
+        assert_eq!(g.autodump(), owned && !off);
+        height(&mut g, 850_100);
+        g.mature(false);
+        assert_eq!(g.s.wallet, 0, "maturity never sells special sats automatically");
+        assert_eq!(held(&mut g), 8);
+        assert_eq!(g.sat_inventory(UNCOMMON).0, 1);
+        g.s.merged_bag = 12_345.0;
+        assert_eq!(g.dump(), 12_345);
+        assert_eq!(held(&mut g), 8, "the altcoin sell button does not sell sats");
+        let proceeds = CATS[ALPHA].value.max(CATS[UNCOMMON].value) - SPLIT_COST;
+        assert_eq!(g.sell_sats(UNCOMMON), proceeds);
+        assert_eq!(g.s.wallet, 12_345 + proceeds);
+        assert_eq!(held(&mut g), 7, "a manual sale affects only the chosen category");
+        assert_eq!(g.sat_inventory(ALPHA).0, 3);
+        assert_eq!(g.sell_sats(CATS.len()), 0);
+    }
 }
 
 #[test]
@@ -148,16 +137,17 @@ fn inventory_round_trips_and_legacy_proceeds_do_not_become_sellable_twice() {
     let mut g = fresh("save");
     found(&mut g, 850_000, true);
     g.s.research.push("autodump".into());
-    assert!(g.toggle_sats_auto(UNCOMMON));
-    let json = g.export_json(T);
+    let mut json: serde_json::Value = serde_json::from_str(&g.export_json(T)).unwrap();
+    // An older build could have saved enabled sat switches; they must be ignored.
+    json["sat_auto"] = serde_json::json!([true, true, true, true, true, true]);
     let mut loaded = fresh("loaded");
-    assert!(loaded.import_json(&json, T));
+    assert!(loaded.import_json(&json.to_string(), T));
     assert_eq!(held(&mut loaded), 8);
-    assert!(loaded.sats_auto(UNCOMMON));
-    assert!(!loaded.sats_auto(ALPHA));
     assert_eq!(loaded.sell_sats(ALPHA), 0);
     height(&mut loaded, 850_100);
     loaded.mature(false);
+    assert_eq!(loaded.s.wallet, 0, "obsolete auto flags cannot trigger a sale after import");
+    assert_eq!(held(&mut loaded), 8);
     let quote = loaded.sat_inventory(ALPHA).2;
     assert_eq!(loaded.sell_sats(ALPHA), quote);
     let paid = loaded.s.wallet;
@@ -174,9 +164,10 @@ fn inventory_round_trips_and_legacy_proceeds_do_not_become_sellable_twice() {
     old.s.wallet = 500;
     old.s.immature_merged.push((850_000, 3_210.0));
     let mut legacy: serde_json::Value = serde_json::from_str(&old.export_json(T)).unwrap();
-    for key in ["sat_ready", "sat_ready_value", "sat_pending", "sat_auto", "sat_sold"] {
+    for key in ["sat_ready", "sat_ready_value", "sat_pending", "sat_sold"] {
         legacy.as_object_mut().unwrap().remove(key);
     }
+    legacy["sat_auto"] = serde_json::json!([true, true, true, true, true, true]);
     assert!(loaded.import_json(&legacy.to_string(), T));
     assert_eq!(held(&mut loaded), 0, "legacy discoveries were already valued by the old system");
     assert_eq!(loaded.s.sat_counts[UNCOMMON], 7);

@@ -256,7 +256,7 @@ fn main() {
         g.sats_found(1, true, now);
     }
     { let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(840_050, d, tm); }
-    g.mature(false); g.toggle_sats_auto(hash_atlas::sats::OMEGA);
+    g.mature(false); g.sell_sats(hash_atlas::sats::OMEGA);
     g.check_achievements(now); g.fx.clear(); g.toast = None;
     g.sats_found(5, false, now);
     g.scroll = 0.0; ui::render(&mut g, 6000.0, now, -1);

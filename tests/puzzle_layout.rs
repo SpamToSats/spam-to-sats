@@ -308,7 +308,7 @@ fn sats_fixture(name: &str, lang: &str) -> Game {
     ready(&mut g);
     g.page = Page::Rigs;
     g.s.ms_queue.clear();
-    g.s.research = vec!["sathunt".into(), "exotics".into(), "autodump".into()];
+    g.s.research = vec!["sathunt".into(), "exotics".into()];
     let (difficulty, time) = (g.core.difficulty(), g.core.time());
     g.core.set_chain(850_000, difficulty, time);
     g.s.sat_ready = [1, 2, 3, 4, 5, 6];
@@ -331,19 +331,17 @@ fn scrolled_control(g: &mut Game, id: &str, w: f32, h: f32) -> (f32, f32) {
 }
 
 #[test]
-fn sats_sale_and_auto_controls_reach_only_the_selected_category_at_every_size() {
+fn sats_sale_controls_reach_only_the_selected_category_at_every_size() {
     for lang in ["en", "es"] {
         for &(w, h) in VIEWS {
             let mut g = sats_fixture("sats-controls", lang);
             let counts = g.s.sat_ready;
             let values = g.s.sat_ready_value;
             let ids = scroll_controls(&mut g, w, h);
+            assert!(!ids.iter().any(|id| id.starts_with("sats:auto:")), "special sats are sold manually");
             for i in 0..counts.len() {
-                for action in ["sell", "auto"] {
-                    assert!(ids.contains(&format!("sats:{action}:{i}")), "{lang} {w}x{h}: {action}:{i}");
-                }
                 let sell_id = format!("sats:sell:{i}");
-                let auto_id = format!("sats:auto:{i}");
+                assert!(ids.contains(&sell_id), "{lang} {w}x{h}: {sell_id}");
                 let (x, y) = scrolled_control(&mut g, &sell_id, w, h);
                 let wallet = g.s.wallet;
                 assert_eq!(ui::press(&mut g, x, y, T), "buy");
@@ -361,55 +359,31 @@ fn sats_sale_and_auto_controls_reach_only_the_selected_category_at_every_size() 
                 assert_eq!(ui::press(&mut g, x, y, T), "deny");
                 assert_eq!(g.s.wallet, wallet + values[i]);
 
-                g.s.sat_ready = counts;
-                g.s.sat_ready_value = values;
-                ui::render_viewport(&mut g, w, h, T, -1);
-                let (x, y) = control(&g, &auto_id, w, h, false);
-                assert_eq!(ui::press(&mut g, x, y, T), "click");
-                let mut automatic = [false; 6];
-                automatic[i] = true;
-                assert_eq!(g.s.sat_auto, automatic);
-                assert_eq!(g.s.sat_ready, remaining_counts);
-                assert_eq!(g.s.sat_ready_value, remaining_values);
-                assert_eq!(g.s.wallet, wallet + 2 * values[i]);
-
                 let resumed = Game::open(g.dir.to_str().unwrap(), lang, WASM, T).unwrap();
-                assert_eq!(resumed.s.sat_auto, automatic, "the UI action must save its choice");
                 assert_eq!(resumed.s.sat_ready, remaining_counts);
                 assert_eq!(resumed.s.sat_ready_value, remaining_values);
-
-                ui::render_viewport(&mut g, w, h, T, -1);
-                let (x, y) = control(&g, &auto_id, w, h, false);
-                assert_eq!(ui::press(&mut g, x, y, T), "click");
-                assert_eq!(g.s.sat_auto, [false; 6]);
-                assert_eq!(g.s.wallet, wallet + 2 * values[i]);
+                assert_eq!(resumed.s.wallet, wallet + values[i], "the UI sale must persist");
                 g.s.sat_ready = counts;
                 g.s.sat_ready_value = values;
             }
-            let resumed = Game::open(g.dir.to_str().unwrap(), lang, WASM, T).unwrap();
-            assert_eq!(resumed.s.sat_auto, [false; 6], "turning Auto off must also persist");
         }
     }
 }
 
 #[test]
-fn disabled_sats_controls_do_not_sell_or_enable_auto_without_research() {
+fn empty_sats_categories_cannot_be_sold() {
     for lang in ["en", "es"] {
         for &(w, h) in VIEWS {
             let mut g = sats_fixture("sats-disabled", lang);
-            g.s.research.retain(|r| r != "autodump");
             g.s.sat_ready = [0; 6];
             g.s.sat_ready_value = [0; 6];
             let wallet = g.s.wallet;
             for i in 0..6 {
                 let (x, y) = scrolled_control(&mut g, &format!("sats:sell:{i}"), w, h);
                 assert_eq!(ui::press(&mut g, x, y, T), "deny");
-                let (x, y) = control(&g, &format!("sats:auto:{i}"), w, h, false);
-                assert_eq!(ui::press(&mut g, x, y, T), "deny");
                 assert_eq!(g.s.wallet, wallet);
                 assert_eq!(g.s.sat_ready, [0; 6]);
                 assert_eq!(g.s.sat_ready_value, [0; 6]);
-                assert_eq!(g.s.sat_auto, [false; 6]);
             }
         }
     }

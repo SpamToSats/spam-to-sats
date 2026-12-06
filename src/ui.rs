@@ -1169,10 +1169,6 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
                     g.save(now);
                 }
                 ok(value > 0, "buy")
-            } else if let Some(i) = id.strip_prefix("sats:auto:").and_then(|v| v.parse::<usize>().ok()) {
-                let changed = g.toggle_sats_auto(i);
-                if changed { g.save(now); }
-                ok(changed, "click")
             } else if id.starts_with("atk:") {
                 crate::attack::press(g, id, now)
             } else if id.starts_with("cine:") {
