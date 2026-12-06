@@ -9,6 +9,8 @@ public final class Native {
     /** Responsive frame; 390-unit portrait or 800-unit wide layout. */
     public static native byte[] frameViewport(float width, float height, long now, long voMs);
     public static native String down(float x, float y, long now);
+    /** Capture a slider under the pointer before interpreting movement as scrolling. */
+    public static native boolean beginSlide(float x, float y);
     public static native void drag(float dy);
     /** Horizontal slide over a film; returns "vo:seek:<play>:<ms>" when the finger lifts. */
     public static native String scrub(float dx, boolean done, long now);

@@ -63,15 +63,17 @@ pub enum Phase {
     Lost,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Attack {
     pub phase: Phase,
-    /// Chosen share of your own farm to redirect (index into REDIRECT).
-    pub pick: usize,
-    /// Fraction of your farm pointed at BCH while the attack runs.
+    /// Fraction of your farm to send to BCH, fixed once the attack starts.
     pub f: f64,
     /// Your share of the BCH hash rate.
     pub q: f64,
+    /// Highest actual BCH share, including the temporary boost from tapping.
+    pub peak_q: f64,
+    /// Width of the captured slider in the host's logical coordinates.
+    pub slider_width: Option<f32>,
     /// BTC spent on the BCH you deposited (satoshis).
     pub stake: f64,
     /// Bitcoin income not earned because the machines were elsewhere.
@@ -99,6 +101,33 @@ pub struct Attack {
     pub view: f32,
 }
 
+impl Default for Attack {
+    fn default() -> Self {
+        Self {
+            phase: Phase::Setup, f: REDIRECT[0], q: 0.0, peak_q: 0.0,
+            slider_width: None, stake: 0.0, forgone: 0.0, forgone_per_s: 0.0,
+            public: 0, secret: 0, credited: false, need: 0, last: 0,
+            boost: 0.0, note: 0, last_block: (0, false), payout: 0.0,
+            net: None, publishing: None, hs: (0.0, 0.0), price: (0.0, 0.0), view: 0.0,
+        }
+    }
+}
+
+/// More travel near zero lets a large farm send a tiny fraction of its rigs.
+pub fn slider_position(f: f64) -> f64 {
+    (1.0 + 9999.0 * f.clamp(0.0, 1.0)).ln() / 10000.0f64.ln()
+}
+pub fn select_slider(g: &mut Game, position: f64) -> bool {
+    if g.attack.phase != Phase::Setup || !position.is_finite() {
+        return false;
+    }
+    g.attack.f = ((10000.0f64.powf(position.clamp(0.0, 1.0)) - 1.0) / 9999.0).clamp(0.0, 1.0);
+    true
+}
+fn effective_share(q: f64, boost: f64) -> f64 {
+    q * (1.0 + boost) / (1.0 + q * boost)
+}
+
 pub fn unlocked(g: &Game) -> bool {
     g.s.ms_done.iter().any(|x| x == "attack51") || g.s.era > era_index("segwit").unwrap_or(usize::MAX - 1)
 }
@@ -106,7 +135,8 @@ pub fn unlocked(g: &Game) -> bool {
 /// running, your machines are mining, and you can pay for a deposit the
 /// exchange still accepts.
 pub fn available(g: &mut Game) -> bool {
-    if !unlocked(g) || g.kind() != Kind::Main || g.attack.phase == Phase::Running || g.rig_rate() <= 0.0 {
+    if !unlocked(g) || g.kind() != Kind::Main || g.attack.phase == Phase::Running || g.rig_rate() <= 0.0
+        || !g.attack.f.is_finite() || g.attack.f <= 0.0 || g.attack.f > 1.0 {
         return false;
     }
     (0..DEPOSITS.len()).any(|i| !sealed(g, i) && g.s.wallet >= stake(g, i))
@@ -184,8 +214,10 @@ pub fn start(g: &mut Game, size: usize, now: i64) -> bool {
     if !unlocked(g) || g.attack.phase == Phase::Running || g.kind() != Kind::Main || size > 2 || sealed(g, size) {
         return false;
     }
-    let pick = g.attack.pick.min(REDIRECT.len() - 1);
-    let f = REDIRECT[pick];
+    let f = g.attack.f;
+    if !f.is_finite() || f <= 0.0 || f > 1.0 {
+        return false;
+    }
     let invest = stake(g, size);
     if g.s.wallet < invest || g.rig_rate() <= 0.0 {
         return false;
@@ -204,9 +236,9 @@ pub fn start(g: &mut Game, size: usize, now: i64) -> bool {
     let p = bch_price(g);
     g.attack = Attack {
         phase: Phase::Running,
-        pick,
         f,
         q,
+        peak_q: q,
         stake: invest as f64,
         forgone_per_s: per_block / MAIN_TARGET_S,
         need: confirmations(g, size),
@@ -236,7 +268,7 @@ fn finish(g: &mut Game, won: bool, note: u8, now: i64) {
     a.net = None;
     a.publishing = None;
     a.note = note;
-    let (stake, payout, forgone, q) = (a.stake, a.payout, a.forgone, a.q);
+    let (stake, payout, forgone, peak_q) = (a.stake, a.payout, a.forgone, a.peak_q);
     g.s.attack_stake = 0;
     g.s.wallet += payout as u64;
     if won {
@@ -245,7 +277,7 @@ fn finish(g: &mut Game, won: bool, note: u8, now: i64) {
         if payout - stake - forgone < 0.0 {
             flag(g, "pyrrhic");
         }
-        if q < 0.5 {
+        if peak_q < 0.5 {
             flag(g, "minority");
         }
         if reorg_limit(g) {
@@ -305,6 +337,7 @@ pub fn tick(g: &mut Game, now: i64) {
     let limit = reorg_limit(g);
     let a = &mut g.attack;
     a.boost = (a.boost - dt * 0.05).max(0.0);
+    a.peak_q = a.peak_q.max(effective_share(a.q, a.boost));
     let Some(net) = a.net.as_mut() else { return };
     if a.publishing.is_none() {
         net.set_rates(&rates(a.q, a.boost));
@@ -350,6 +383,18 @@ pub fn tick(g: &mut Game, now: i64) {
 
 /// A finger sliding along the chain strip.
 pub fn slide(g: &mut Game, dx: f32, done: bool) -> bool {
+    if g.attack.phase == Phase::Setup {
+        if let Some(width) = g.attack.slider_width {
+            if width > 0.0 && dx.is_finite() {
+                select_slider(g, slider_position(g.attack.f) + f64::from(dx / width));
+            }
+            if done {
+                g.attack.slider_width = None;
+            }
+            return true;
+        }
+        return false;
+    }
     let a = &mut g.attack;
     if a.phase != Phase::Running {
         return false;
@@ -366,7 +411,20 @@ pub fn press(g: &mut Game, id: &str, now: i64) -> String {
     let done = match id {
         "atk:f:0" | "atk:f:1" | "atk:f:2" | "atk:f:3" => {
             if g.attack.phase == Phase::Setup {
-                g.attack.pick = (id.as_bytes()[6] - b'0') as usize;
+                g.attack.f = REDIRECT[(id.as_bytes()[6] - b'0') as usize];
+                return "click".into();
+            }
+            false
+        }
+        "atk:less" | "atk:more" if g.attack.phase == Phase::Setup => {
+            g.attack.f = if id == "atk:less" { g.attack.f / 1.05 } else { (g.attack.f * 1.05).max(0.000001).min(1.0) };
+            return "click".into();
+        }
+        "atk:minority" if g.attack.phase == Phase::Setup => {
+            let farm = farm_hs(g);
+            let f = (0.4 / 0.6) * honest_hs(g) / farm;
+            if farm > 0.0 && f > 0.0 && f <= 1.0 {
+                g.attack.f = f;
                 return "click".into();
             }
             false
@@ -380,14 +438,15 @@ pub fn press(g: &mut Game, id: &str, now: i64) -> String {
             true
         }
         "atk:again" => {
-            let pick = g.attack.pick;
-            g.attack = Attack { pick, ..Default::default() };
+            let f = g.attack.f;
+            g.attack = Attack { f, ..Default::default() };
             g.scroll = 0.0;
             true
         }
         "atk:tap" => {
             if g.attack.phase == Phase::Running && g.attack.publishing.is_none() {
                 g.attack.boost = (g.attack.boost + 0.03).min(0.30);
+                g.attack.peak_q = g.attack.peak_q.max(effective_share(g.attack.q, g.attack.boost));
                 return "tap".into();
             }
             false
@@ -400,6 +459,46 @@ pub fn press(g: &mut Game, id: &str, now: i64) -> String {
 // ---------------------------------------------------------------------------
 const X: f32 = 12.0;
 const WW: f32 = W - 24.0;
+
+fn hashrate_control(g: &mut Game, s: &mut Scene, y: f32) -> f32 {
+    let en = g.en();
+    let f = g.attack.f;
+    let farm = farm_hs(g);
+    let q = share_on_bch(g, f);
+    let percent = if f > 0.0 && f < 0.000001 { "<0.0001".to_string() } else {
+        format!("{:.4}", f * 100.0).trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    s.card(X, y, WW, 232.0, CYAN);
+    s.text(X + 14.0, y + 21.0, 9.0, 2, CYAN, if en { "YOUR HASHRATE SENT TO BCH" } else { "TU POTENCIA ENVIADA A BCH" });
+    s.text_w(X + 14.0, y + 47.0, 24.0, 1, TEXT, &fmt_rate(farm * f), WW - 28.0);
+    s.text_w(X + 14.0, y + 64.0, 10.5, 0, SOFT, &format!("{percent}% {}", if en { "of your farm · the rest keeps mining Bitcoin" } else { "de tu granja · el resto sigue minando Bitcoin" }), WW - 28.0);
+    s.button(X + 12.0, y + 76.0, 36.0, 36.0, "−", "atk:less", Btn::Plain);
+    s.button(X + WW - 48.0, y + 76.0, 36.0, 36.0, "+", "atk:more", Btn::Plain);
+    for h in s.hits.iter_mut().rev().take(2) {
+        h.label = if h.id == "atk:less" {
+            if en { "Decrease selected hashrate" } else { "Reducir hashrate seleccionado" }
+        } else if en { "Increase selected hashrate" } else { "Aumentar hashrate seleccionado" }.to_string();
+    }
+    let (tx, tw, cy) = (X + 62.0, WW - 124.0, y + 94.0);
+    let pos = slider_position(f) as f32;
+    s.rect(tx, cy - 3.0, tw, 6.0, 3.0, EDGE);
+    s.rect(tx, cy - 3.0, tw * pos, 6.0, 3.0, CYAN);
+    s.dot(tx + tw * pos, cy, 10.0, CYAN);
+    s.hit_named(tx, y + 72.0, tw, 44.0, "atk:hashrate", if en { "Custom hashrate: drag to adjust" } else { "Hashrate personalizado: arrastra para ajustar" });
+    s.text_w(X + 14.0, y + 132.0, 12.0, 1, if q > 0.5 { GREEN } else { AMBER }, &format!("{} {:.2}%", if en { "Your share of total BCH hash rate:" } else { "Tu cuota del hashrate total de BCH:" }, q * 100.0), WW - 28.0);
+    s.text_w(X + 14.0, y + 148.0, 10.0, 0, SOFT, &format!("{} {}", if en { "Still mining Bitcoin:" } else { "Siguen minando Bitcoin:" }, fmt_rate(farm * (1.0 - f))), WW - 28.0);
+    let cw = (WW - 42.0) / 4.0;
+    for (i, preset) in REDIRECT.iter().enumerate() {
+        s.button(X + 12.0 + i as f32 * (cw + 6.0), y + 158.0, cw, 26.0,
+            &format!("{:.0}% {}", preset * 100.0, if en { "farm" } else { "granja" }),
+            &format!("atk:f:{i}"), if (f - preset).abs() < 1e-9 { Btn::Hot } else { Btn::Plain });
+    }
+    let can_minority = farm > 0.0 && share_on_bch(g, 1.0) >= 0.4;
+    s.button(X + 12.0, y + 192.0, WW - 24.0, 30.0,
+        if en { "Use just enough for 40% of BCH" } else { "Usar solo lo necesario para el 40 % de BCH" },
+        "atk:minority", if can_minority { Btn::Plain } else { Btn::Off });
+    y + 240.0
+}
 
 pub fn page(g: &mut Game, s: &mut Scene, bottom: f32, now: i64) -> f32 {
     let en = g.en();
@@ -446,31 +545,17 @@ pub fn page(g: &mut Game, s: &mut Scene, bottom: f32, now: i64) -> f32 {
                 y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 5, RED, if en { "After your attacks the BCH nodes reject any reorganisation deeper than 10 blocks, however much work it carries. A deposit that needs more confirmations than that can no longer be undone." } else { "Tras tus ataques, los nodos de BCH rechazan cualquier reorganización de más de 10 bloques, traiga el trabajo que traiga. Un depósito que exige más confirmaciones que esas ya no se puede deshacer." });
             }
             y += 6.0;
-            // Step A: how much of your own farm.
-            s.text(X + 2.0, y + 8.0, 9.5, 2, GREEN, if en { "A · HOW MUCH OF YOUR FARM DO YOU POINT AT BCH?" } else { "A · ¿QUÉ PARTE DE TU GRANJA APUNTAS A BCH?" });
-            y += 16.0;
-            let cw = (WW - 18.0) / 4.0;
-            let pick = g.attack.pick.min(3);
-            for (i, f) in REDIRECT.iter().enumerate() {
-                let q = share_on_bch(g, *f);
-                let sel = i == pick;
-                let col = if q > 0.5 { GREEN } else { AMBER };
-                let bx = X + i as f32 * (cw + 6.0);
-                s.rect(bx, y, cw, 62.0, 8.0, if sel { "#16233A" } else { BG2 });
-                s.stroke_rect(bx + 0.5, y + 0.5, cw - 1.0, 61.0, 8.0, if sel { 2.0 } else { 1.0 }, if sel { col } else { "#1A2434" });
-                s.text(bx + cw / 2.0, y + 16.0, 8.5, 4, SOFT, &format!("{:.0} %", f * 100.0));
-                s.text_w(bx + cw / 2.0, y + 42.0, 28.0, 9, col, &format!("{:.0}%", q * 100.0), cw - 8.0);
-                s.text(bx + cw / 2.0, y + 56.0, 7.5, 4, DIM, if en { "of BCH" } else { "de BCH" });
-                s.hit(bx, y, cw, 62.0, &format!("atk:f:{i}"));
-            }
-            y += 68.0;
-            let f = REDIRECT[pick];
+            s.text(X + 2.0, y + 8.0, 9.5, 2, GREEN, if en { "A · CUSTOM HASHRATE" } else { "A · HASHRATE PERSONALIZADO" });
+            y = hashrate_control(g, s, y + 16.0);
+            let f = g.attack.f;
             let q = share_on_bch(g, f);
             let lost = forgone_rate(g, f);
             s.text_w(X + 2.0, y + 10.0, 10.5, 0, if q > 0.5 { GREEN } else { AMBER }, &if q > 0.5 {
                 if en { format!("With {:.0}% you mine faster than everyone else on BCH put together.", q * 100.0) } else { format!("Con el {:.0} % minas más rápido que todos los demás de BCH juntos.", q * 100.0) }
+            } else if (q - 0.5).abs() < 1e-9 {
+                (if en { "At 50% both sides mine at the same rate: there is no guaranteed win." } else { "Al 50 % ambos lados minan al mismo ritmo: ganar no está garantizado." }).to_string()
             } else if en {
-                format!("With {:.0}% you are slower than the honest miners: you will need luck.", q * 100.0)
+                format!("With {:.1}% you are slower than the honest miners: you will need luck.", q * 100.0)
             } else {
                 format!("Con el {:.0} % vas más lento que los mineros honestos: necesitarás suerte.", q * 100.0)
             }, WW - 4.0);
@@ -484,7 +569,7 @@ pub fn page(g: &mut Game, s: &mut Scene, bottom: f32, now: i64) -> f32 {
                 let st = stake(g, i);
                 let need = confirmations(g, i);
                 let shut = sealed(g, i);
-                let afford = g.s.wallet >= st && !shut;
+                let afford = g.s.wallet >= st && !shut && f > 0.0 && farm_hs(g) > 0.0;
                 let win = prize(st as f64);
                 let cost = expected_cost(g, f, need);
                 let net = win - cost;
@@ -685,7 +770,7 @@ fn running(g: &mut Game, s: &mut Scene, y0: f32, _bottom: f32, now: i64) -> f32 
     // --- Who mines what: the hash rate of BCH, split ------------------------
     let py = low + bs + 34.0;
     s.rect(x, py, w, 50.0, 5.0, "#0B0F18");
-    let eff = a.q * (1.0 + a.boost) / (a.q * (1.0 + a.boost) + (1.0 - a.q));
+    let eff = effective_share(a.q, a.boost);
     s.text_w(x + 6.0, py + 12.0, 8.5, 2, RED, &format!("{} · {}", if en { "YOU" } else { "TÚ" }, fmt_rate(a.hs.0 * (1.0 + a.boost))), w * 0.5);
     s.text_w(x + w - 6.0, py + 12.0, 8.5, 7, CYAN, &format!("{} · {}", fmt_rate(a.hs.1), if en { "3 HONEST POOLS" } else { "3 POOLS HONESTOS" }), w * 0.48);
     let bw = w - 12.0;

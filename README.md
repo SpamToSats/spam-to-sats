@@ -10,6 +10,7 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 - **Real rules.** Every tap is a real hash. Blocks arrive as a Poisson process against a real difficulty that retargets every 2,016 blocks. Rewards mature after 100 blocks. Halvings come every 210,000.
 - **Real history.** Milestones sit on real blocks with their real figures; quotes link to the original post, email or tweet; every chapter lists its sources.
 - **21 chapters, 45 short films, an encyclopedia of 62 concepts** with real code (Bitcoin v0.1.5 to Bitcoin Core 30, BOLT 3, BIPs) **and 15 annotated source-code entries**, questions, achievements, and a 51% attack lab.
+- **Choose your mining strategy.** Set the hashrate diverted to the BCH attack lab. Collect special sats from solo blocks, wait for their 100-block maturity, then hold them, sell manually or enable the auto-dumper per category.
 - **English is the primary language, with a Spanish translation.** Narration is in English; subtitles follow the interface language.
 
 > Español: [README.es.md](README.es.md)

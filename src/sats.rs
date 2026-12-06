@@ -7,7 +7,8 @@
 //! outputs and sold them; ViaBTC auctioned the "epic" sat of block 840,000
 //! for 33.3 BTC in April 2024).
 //!
-//! The counts here are exact for a block's subsidy; the prices are list
+//! Exact block heights determine rarity; overlapping labels describe one sat,
+//! held only once. Archived counters may retain overlapping labels. Prices are list
 //! prices seen on Ordiscan in December 2026 (no method published), turned
 //! into satoshis at a round 100,000 dollars per bitcoin. They are small:
 //! all the special sats of an ordinary block are worth about two hundredths
@@ -46,6 +47,14 @@ pub const SPLIT_COST: u64 = 600;
 pub const ORDINALS_FROM: u64 = 767_430;
 pub const BITMAP_FROM: u64 = 794_000;
 
+/// Unique collectible sats from one coinbase, with one net quote per sat.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct SatBatch {
+    pub height: u64,
+    pub counts: [u64; 6],
+    pub values: [u64; 6],
+}
+
 /// Number of the first satoshi mined in block `height`.
 pub fn first_sat(height: u64) -> u64 {
     let (mut n, mut left, mut sub) = (0u64, height, 50 * 100_000_000u64);
@@ -78,7 +87,87 @@ pub fn in_block(height: u64) -> [u64; 6] {
     ]
 }
 
+fn block_inventory(height: u64, level: u8) -> SatBatch {
+    let a = first_sat(height);
+    let b = first_sat(height.saturating_add(1));
+    let mut batch = SatBatch { height, ..Default::default() };
+    if a == b || level == 0 { return batch; }
+    let priority = [EPIC, RARE, UNCOMMON, ALPHA, OMEGA, BLACK];
+    let mut unique: Vec<(u64, usize, u64)> = Vec::new();
+    let mut add = |sat: u64, cat: usize| {
+        if let Some((_, primary, value)) = unique.iter_mut().find(|(n, _, _)| *n == sat) {
+            if priority.iter().position(|i| *i == cat) < priority.iter().position(|i| *i == *primary) {
+                *primary = cat;
+            }
+            *value = (*value).max(CATS[cat].value);
+        } else {
+            unique.push((sat, cat, CATS[cat].value));
+        }
+    };
+    let rarity = in_block(height);
+    add(a, if rarity[EPIC] > 0 { EPIC } else if rarity[RARE] > 0 { RARE } else { UNCOMMON });
+    if level >= 2 {
+        const BTC: u64 = 100_000_000;
+        for n in a.div_ceil(BTC)..b.div_ceil(BTC) { add(n * BTC, ALPHA); }
+        for n in a / BTC..b / BTC { add((n + 1) * BTC - 1, OMEGA); }
+        add(b - 1, BLACK);
+    }
+    for (_, cat, value) in unique {
+        batch.counts[cat] += 1;
+        batch.values[cat] += value.saturating_sub(SPLIT_COST);
+    }
+    batch
+}
+
 impl Game {
+    /// Mature count, pending count, and the mature net sale quote.
+    pub fn sat_inventory(&self, category: usize) -> (u64, u64, u64) {
+        if category >= CATS.len() { return (0, 0, 0); }
+        (self.s.sat_ready[category], self.s.sat_pending.iter().map(|b| b.counts[category]).sum(), self.s.sat_ready_value[category])
+    }
+    pub fn sat_maturity_left(&mut self) -> Option<u64> {
+        let h = self.core.height();
+        self.s.sat_pending.iter().map(|b| b.height.saturating_add(COINBASE_MATURITY).saturating_sub(h)).min()
+    }
+    pub fn sats_auto(&self, category: usize) -> bool {
+        category < CATS.len() && self.s.sat_auto[category] && self.autodump_owned()
+    }
+    pub fn toggle_sats_auto(&mut self, category: usize) -> bool {
+        if category >= CATS.len() || !self.autodump_owned() { return false; }
+        self.s.sat_auto[category] = !self.s.sat_auto[category];
+        if self.s.sat_auto[category] { self.sell_sats(category); }
+        true
+    }
+    fn promote_sats(&mut self, all: bool) {
+        let h = self.core.height();
+        let mut pending = Vec::new();
+        for batch in std::mem::take(&mut self.s.sat_pending) {
+            if all || h >= batch.height.saturating_add(COINBASE_MATURITY) {
+                for i in 0..CATS.len() {
+                    self.s.sat_ready[i] = self.s.sat_ready[i].saturating_add(batch.counts[i]);
+                    self.s.sat_ready_value[i] = self.s.sat_ready_value[i].saturating_add(batch.values[i]);
+                }
+            } else { pending.push(batch); }
+        }
+        self.s.sat_pending = pending;
+    }
+    /// Only mature holdings are sold. Lifetime discoveries remain unchanged.
+    pub fn sell_sats(&mut self, category: usize) -> u64 {
+        if category >= CATS.len() { return 0; }
+        self.promote_sats(false);
+        let value = self.s.sat_ready_value[category];
+        self.s.sat_ready[category] = 0;
+        self.s.sat_ready_value[category] = 0;
+        self.s.wallet = self.s.wallet.saturating_add(value);
+        self.s.sat_sold = self.s.sat_sold.saturating_add(value);
+        value
+    }
+    pub fn mature_sats(&mut self, all: bool) {
+        self.promote_sats(all);
+        for i in 0..CATS.len() {
+            if self.sats_auto(i) { self.sell_sats(i); }
+        }
+    }
     /// 0: nothing; 1: the handbook's rarities; 2: marketplace categories too.
     pub fn sat_level(&self) -> u8 {
         if self.effects().any(|e| *e == Effect::SatExotic) && self.effects().any(|e| *e == Effect::SatIndex) {
@@ -92,82 +181,73 @@ impl Game {
     pub fn bitmap_on(&self) -> bool {
         self.effects().any(|e| *e == Effect::Bitmap)
     }
-    /// `d_own` blocks of yours have just been counted. `solo`: their
-    /// coinbase is yours, and so are the sats in it.
+    /// Accepted own blocks counted since the last event batch. Pools keep
+    /// their coinbase sats; solo miners keep them in a separate inventory.
     pub fn sats_found(&mut self, d_own: u64, solo: bool, now: i64) {
         let h = self.core.height();
-        // Which of your blocks opened a difficulty period or a halving era:
-        // read from the blocks themselves.
-        let (mut rare, mut epic) = (0u64, 0u64);
-        let mut seen = self.s.sat_scan_h;
-        for b in self.s.recent.iter() {
-            if b.height > self.s.sat_scan_h && (b.who == 1 || b.who == 0 || b.who == 4) {
-                seen = seen.max(b.height);
-                if b.who == 1 && !self.s.recent.iter().any(|w| (w.who == 5 || w.who == 6) && w.height < b.height) {
-                    let c = in_block(b.height);
-                    rare += c[RARE];
-                    epic += c[EPIC];
-                }
-            }
-        }
-        // A block of yours still waiting to be built on is looked at later.
-        if let Some(wait) = self.s.recent.iter().filter(|b| b.who == 5 || b.who == 6).map(|b| b.height).min() {
-            seen = seen.min(wait.saturating_sub(1)).max(self.s.sat_scan_h);
-        }
+        let from = self.s.sat_scan_h;
+        let ceiling = self.s.recent.iter().filter(|b| b.who == 5 || b.who == 6)
+            .map(|b| b.height.saturating_sub(1)).min().unwrap_or(h);
+        let seen = self.s.recent.iter().filter(|b| b.who <= 4 && b.height <= ceiling)
+            .map(|b| b.height).max().unwrap_or(ceiling).max(from);
+        let mut heights: Vec<u64> = self.s.recent.iter()
+            .filter(|b| b.who == 1 && b.height > from && b.height <= ceiling && b.height >= ORDINALS_FROM)
+            .map(|b| b.height).collect();
+        heights.sort_unstable();
+        heights.dedup();
+        // Old saves scanned before recording events. Never resurrect their
+        // leftover older block when the current batch only found one new one.
+        let skip = heights.len().saturating_sub(d_own.min(usize::MAX as u64) as usize);
+        heights.drain(..skip);
         self.s.sat_scan_h = seen;
+        if d_own == 0 || h < ORDINALS_FROM || seen <= from { return; }
         let level = self.sat_level();
-        if d_own == 0 || h < ORDINALS_FROM {
-            return;
-        }
         if !solo {
-            if level > 0 {
-                self.s.sat_pool_kept += d_own;
+            if level > 0 { self.s.sat_pool_kept += d_own; }
+            return;
+        }
+        let missing = d_own.saturating_sub(heights.len() as u64);
+        if self.bitmap_on() {
+            self.s.bitmaps += heights.iter().filter(|h| **h >= BITMAP_FROM).count() as u64
+                + if h >= BITMAP_FROM { missing } else { 0 };
+        }
+        if level == 0 { return; }
+        self.s.sat_counts.resize(CATS.len(), 0);
+        let mut batches: Vec<(u64, u64, u64)> = heights.into_iter().map(|at| (at, 1, at)).collect();
+        if missing > 0 {
+            // shortcut: if the event ring wrapped, estimate only ordinary
+            // blocks at today's subsidy; exact archival heights would replace this.
+            let mut estimate = h;
+            while estimate > 0 && (estimate % 2016 == 0 || estimate % 210_000 == 0) { estimate -= 1; }
+            batches.push((estimate, missing, h));
+        }
+        let (mut rare, mut epic) = (0, 0);
+        for (height, n, maturity_height) in batches {
+            let mut labels = in_block(height);
+            if level < 2 { labels[BLACK..].fill(0); }
+            rare += labels[RARE] * n;
+            epic += labels[EPIC] * n;
+            let mut batch = block_inventory(height, level);
+            batch.height = maturity_height;
+            for i in 0..CATS.len() {
+                self.s.sat_counts[i] += labels[i] * n;
+                batch.counts[i] *= n;
+                batch.values[i] *= n;
+                self.s.sat_value += batch.values[i];
             }
-            return;
+            if batch.counts.iter().any(|n| *n > 0) { self.s.sat_pending.push(batch); }
         }
-        if self.bitmap_on() && h >= BITMAP_FROM {
-            self.s.bitmaps += d_own;
-        }
-        if level == 0 {
-            return;
-        }
-        if self.s.sat_counts.len() < CATS.len() {
-            self.s.sat_counts.resize(CATS.len(), 0);
-        }
-        let plain = d_own.saturating_sub(rare + epic);
-        // Whole-bitcoin boundaries inside the sats of those blocks, counted
-        // as if they were the latest ones.
-        const BTC: u64 = 100_000_000;
-        let (a, b) = (first_sat((h + 1).saturating_sub(d_own)), first_sat(h + 1));
-        let mut add = [plain, rare.min(d_own), epic.min(d_own), d_own, b.div_ceil(BTC) - a.div_ceil(BTC), b / BTC - a / BTC];
-        if level < 2 {
-            add[BLACK] = 0;
-            add[ALPHA] = 0;
-            add[OMEGA] = 0;
-        }
-        let mut value = 0u64;
-        for (i, n) in add.iter().enumerate() {
-            self.s.sat_counts[i] += n;
-            value += n * CATS[i].value.saturating_sub(SPLIT_COST);
-        }
-        if value > 0 {
-            self.s.sat_value += value;
-            // They sit in a coinbase: nothing can be split off, or sold,
-            // until the block has its hundred confirmations.
-            self.s.immature_merged.push((h, value as f64));
-        }
-        let en = self.en();
         if epic > 0 {
             let m = self.t("¡Tu bloque abre una era de halving! Su primer satoshi es «epic»: ViaBTC subastó el del bloque 840.000 por 33,3 BTC.", "Your block opens a halving era! Its first satoshi is “epic”: ViaBTC auctioned the one from block 840,000 for 33.3 BTC.");
             self.feed_push(m.clone(), now, 1);
             self.toast(m, now, 1);
         } else if rare > 0 {
-            let m = format!("{} {}", self.t("Tu bloque abre un periodo de dificultad: su primer satoshi es «rare». Precio de lista:", "Your block opens a difficulty period: its first satoshi is “rare”. List price:"), fmt_btc(CATS[RARE].value, en));
+            let m = format!("{} {}", self.t("Tu bloque abre un periodo de dificultad: su primer satoshi es «rare». Precio de lista:", "Your block opens a difficulty period: its first satoshi is “rare”. List price:"), fmt_btc(CATS[RARE].value, self.en()));
             self.feed_push(m.clone(), now, 1);
             self.toast(m, now, 1);
         } else if !self.s.sat_told {
             self.s.sat_told = true;
-            let m = self.t("Primer satoshi «uncommon» localizado en tu coinbase. Se podrá separar y vender cuando el bloque madure.", "First “uncommon” satoshi located in your coinbase. It can be split off and sold once the block matures.");
+            let m = self.t("Primer satoshi «uncommon» localizado en tu coinbase. Quedará guardado cuando madure; tú eliges si venderlo.", "First “uncommon” satoshi located in your coinbase. It will be kept when it matures; you choose whether to sell it.");
             self.feed_push(m, now, 1);
         }
     }
@@ -179,7 +259,7 @@ impl Game {
 const X: f32 = 12.0;
 const WW: f32 = W - 24.0;
 
-/// The card under the auto-dumper: what has been found, grouped.
+/// Lifetime finds and the spendable inventory, grouped by category.
 pub fn card(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
     let en = g.en();
     let mut y = y0;
@@ -195,35 +275,72 @@ pub fn card(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
         return y + 78.0;
     }
     y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 6, SOFT, if en {
-        "Ordinal theory numbers every satoshi. A few numbers are scarce, and some people pay for them. They sit in the coinbase: yours when you mine solo, the pool's when you do not. Splitting one off costs a fee, and it is sold with the rest: the auto-dumper does it for you."
+        "Keep the special sats from your solo blocks, or sell each category when its coinbase matures after 100 blocks. Auto sells that category as soon as it matures. It starts off: you choose what to keep."
     } else {
-        "La teoría de ordinales numera cada satoshi. Algunos números son escasos y hay quien paga por ellos. Están en la coinbase: tuya si minas en solitario, del pool si no. Separar uno cuesta una comisión, y se vende con lo demás: el autodumpeador lo hace por ti."
-    }) + 4.0;
-    let counts = |g: &Game, i: usize| g.s.sat_counts.get(i).copied().unwrap_or(0);
+        "Guarda los sats especiales de tus bloques en solitario o vende cada categoría cuando su coinbase madure tras 100 bloques. Auto vende esa categoría en cuanto madura. Empieza desactivado: tú eliges qué guardar."
+    }) + 8.0;
     let groups: [(&str, &str, &[usize], bool); 2] = [
         (if en { "ORDINALS HANDBOOK" } else { "MANUAL DE ORDINALES" }, CYAN, &[UNCOMMON, RARE, EPIC], true),
         (if en { "MARKETPLACE «EXOTICS»" } else { "«EXÓTICOS» DE LOS MERCADOS" }, PURPLE, &[BLACK, ALPHA, OMEGA], level >= 2),
     ];
     for (title, col, ids, open) in groups {
-        let ch = 30.0 + ids.len() as f32 * 31.0 + 6.0;
-        s.card(X, y, WW, ch, if open { col } else { DIM });
-        let n: u64 = ids.iter().map(|i| counts(g, *i)).sum();
-        let v: u64 = ids.iter().map(|i| counts(g, *i) * CATS[*i].value.saturating_sub(SPLIT_COST)).sum();
-        s.text(X + 14.0, y + 20.0, 9.0, 2, if open { col } else { DIM }, title);
-        s.text_w(X + WW - 14.0, y + 20.0, 9.0, 7, if open { TEXT } else { DIM }, &if open { format!("{} · {}", fmt_int(n, en), fmt_btc(v, en)) } else { (if en { "RESEARCH «EXOTICS CATALOGUE»" } else { "INVESTIGA «CATÁLOGO DE EXÓTICOS»" }).to_string() }, 190.0);
-        let mut yy = y + 30.0;
-        for i in ids {
-            let c = &CATS[*i];
-            s.text_w(X + 14.0, yy + 12.0, 12.0, 1, if open { TEXT } else { DIM }, c.name.get(en), 130.0);
-            s.text_w(X + 14.0, yy + 25.0, 9.5, 0, if open { SOFT } else { DIM }, c.what.get(en), WW - 150.0);
-            if open {
-                s.text(X + WW - 14.0, yy + 12.0, 12.0, 7, if counts(g, *i) > 0 { GREEN } else { SOFT }, &format!("× {}", fmt_int(counts(g, *i), en)));
-                s.text(X + WW - 14.0, yy + 25.0, 9.0, 7, DIM, &format!("{} {}", if c.value >= 1_000_000 { fmt_btc(c.value, en) } else { format!("{} sat", fmt_int(c.value, en)) }, if en { "each" } else { "cada uno" }));
-            }
-            yy += 31.0;
+        if !open {
+            s.card(X, y, WW, 48.0, DIM);
+            s.text(X + 14.0, y + 19.0, 9.0, 2, DIM, title);
+            s.text_w(X + 14.0, y + 36.0, 10.0, 0, SOFT, if en { "Research «Exotics catalogue» to collect these too." } else { "Investiga «Catálogo de exóticos» para coleccionarlos." }, WW - 28.0);
+            y += 56.0;
+            continue;
         }
-        y += ch + 6.0;
+        let ch = 30.0 + ids.len() as f32 * 102.0;
+        s.card(X, y, WW, ch, col);
+        s.text(X + 14.0, y + 20.0, 9.0, 2, col, title);
+        let mut yy = y + 30.0;
+        for &i in ids {
+            let c = &CATS[i];
+            let (ready, pending, value) = g.sat_inventory(i);
+            let found = g.s.sat_counts.get(i).copied().unwrap_or(0);
+            s.text_w(X + 14.0, yy + 12.0, 13.0, 1, TEXT, c.name.get(en), 150.0);
+            s.text_w(X + WW - 14.0, yy + 12.0, 9.0, 7, SOFT, &format!("{} {}", fmt_int(found, en), if en { "found" } else { "encontrados" }), 160.0);
+            s.text_w(X + 14.0, yy + 28.0, 9.5, 0, SOFT, c.what.get(en), WW - 28.0);
+            s.text_w(X + 14.0, yy + 44.0, 10.0, 0, if ready > 0 { GREEN } else { SOFT }, &if en {
+                format!("{} ready · {} maturing", fmt_int(ready, en), fmt_int(pending, en))
+            } else {
+                format!("{} disponibles · {} madurando", fmt_int(ready, en), fmt_int(pending, en))
+            }, WW - 28.0);
+            let bw = (WW - 36.0) / 2.0;
+            let sell = if ready > 0 { format!("{} · {}", if en { "Sell" } else { "Vender" }, fmt_btc(value, en)) } else { (if en { "Sell" } else { "Vender" }).to_string() };
+            s.button(X + 14.0, yy + 51.0, bw, 40.0, &sell, &format!("sats:sell:{i}"), if ready > 0 { Btn::Hot } else { Btn::Off });
+            let auto = g.sats_auto(i);
+            let label = if auto { "Auto: ON" } else { "Auto: OFF" };
+            s.button(X + 22.0 + bw, yy + 51.0, bw, 40.0, label, &format!("sats:auto:{i}"), if !g.autodump_owned() { Btn::Off } else if auto { Btn::Hot } else { Btn::Plain });
+            yy += 102.0;
+        }
+        y += ch + 8.0;
     }
+    if !g.autodump_owned() {
+        y = s.para(X + 2.0, y + 6.0, 10.5, 15.0, 58, 3, AMBER, if en {
+            "Research «Auto-dumper» to enable automatic sales. You can always sell mature sats manually."
+        } else {
+            "Investiga «Autodumpeador» para activar la venta automática. Siempre puedes vender a mano los sats maduros."
+        }) + 6.0;
+    }
+    let (ready, pending, value) = (0..CATS.len()).map(|i| g.sat_inventory(i)).fold((0u64, 0u64, 0u64), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
+    s.card(X, y, WW, 88.0, PURPLE);
+    s.text_w(X + 14.0, y + 20.0, 10.0, 2, PURPLE, &if en {
+        format!("INVENTORY · {} READY · {} MATURING", fmt_int(ready, en), fmt_int(pending, en))
+    } else {
+        format!("INVENTARIO · {} DISPONIBLES · {} MADURANDO", fmt_int(ready, en), fmt_int(pending, en))
+    }, WW - 28.0);
+    s.text_w(X + 14.0, y + 40.0, 11.0, 1, GREEN, &format!("{} {}", if en { "Ready to sell, net:" } else { "Venta disponible, neto:" }, fmt_btc(value, en)), WW - 28.0);
+    s.text_w(X + 14.0, y + 58.0, 10.0, 0, SOFT, &format!("{} {}", if en { "Sold so far:" } else { "Vendido hasta ahora:" }, fmt_btc(g.s.sat_sold, en)), WW - 28.0);
+    let wait = g.sat_maturity_left().map(|n| if en { format!("Next maturity in {} blocks", fmt_int(n, en)) } else { format!("Próxima maduración en {} bloques", fmt_int(n, en)) }).unwrap_or_else(|| (if en { "No sats waiting to mature" } else { "No hay sats pendientes de madurar" }).to_string());
+    s.text_w(X + 14.0, y + 76.0, 10.0, 0, AMBER, &wait, WW - 28.0);
+    y += 96.0;
+    y = s.para(X + 2.0, y + 6.0, 10.0, 15.0, 60, 5, DIM, if en {
+        "A sat can match several categories. The inventory holds it once, under its primary rarity, at the highest matching price. Prices are fixed in this simulation; selling deducts 600 sats per sat for splitting."
+    } else {
+        "Un sat puede encajar en varias categorías. El inventario lo guarda una vez, bajo su rareza principal y al mayor precio que le corresponda. Los precios son fijos en esta simulación; vender descuenta 600 sats por sat por separarlo."
+    }) + 6.0;
     if g.bitmap_on() {
         s.card(X, y, WW, 50.0, AMBER);
         s.text(X + 14.0, y + 20.0, 9.0, 2, AMBER, "BITMAP");
@@ -231,15 +348,6 @@ pub fn card(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
         s.text_w(X + 14.0, y + 38.0, 10.0, 0, SOFT, if en { "Blocks of yours claimed as parcels. No reliable price: counted at zero." } else { "Bloques tuyos reclamados como parcelas. Sin precio fiable: cuentan cero." }, WW - 28.0);
         y += 56.0;
     }
-    // The bottom line, and what cannot come out of a block of yours.
-    s.rect(X, y, WW, 62.0, 8.0, "#171230");
-    s.stroke_rect(X + 0.5, y + 0.5, WW - 1.0, 61.0, 8.0, 1.0, PURPLE);
-    let total = g.sats_total();
-    s.text_w(X + 14.0, y + 20.0, 9.0, 2, PURPLE, &format!("{} · {} {}", if en { "TOTAL" } else { "TOTAL" }, fmt_int(total, en), if en { "SPECIAL SATS SPLIT OFF" } else { "SATS ESPECIALES SEPARADOS" }), WW - 28.0);
-    s.text_w(X + 14.0, y + 38.0, 11.5, 1, GREEN, &format!("{} {}", if en { "Worth, after splitting fees:" } else { "Valen, pagada la separación:" }, fmt_btc(g.s.sat_value, en)), WW - 28.0);
-    let earned = g.s.total_earned.max(1);
-    s.text_w(X + 14.0, y + 54.0, 9.5, 0, SOFT, &format!("{} {:.3} % {}", if en { "That is" } else { "Es un" }, g.s.sat_value as f64 / earned as f64 * 100.0, if en { "of everything you have mined solo." } else { "de todo lo que has minado en solitario." }), WW - 28.0);
-    y += 68.0;
     if g.s.sat_pool_kept > 0 {
         y = s.para(X + 2.0, y + 6.0, 10.5, 15.0, 58, 3, AMBER, &if en {
             format!("{} blocks of yours were found for a pool: their special sats are in the pool's coinbase, not in yours.", fmt_int(g.s.sat_pool_kept, en))

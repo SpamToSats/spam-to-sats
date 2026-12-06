@@ -542,6 +542,8 @@ public final class MainActivity extends Activity {
             logicalH = Math.min(h / scale, 980f);
             offX = (w - logicalW * scale) / 2f;
             offY = (h - logicalH * scale) / 2f;
+            if (ready && (sliding || pointers.size() == 1 && pointers.valueAt(0)[2] == 2))
+                act(Native.scrub(0, true, System.currentTimeMillis()));
             pointers.clear();
             dragging = sliding = false;
             flingV = 0;
@@ -662,7 +664,10 @@ public final class MainActivity extends Activity {
                 case MotionEvent.ACTION_POINTER_DOWN: {
                     float x = (ev.getX(idx) - offX) / scale, y = (ev.getY(idx) - offY) / scale;
                     if (action == MotionEvent.ACTION_DOWN) { pointers.clear(); dragging = false; sliding = false; lastY = y; lastX = x; }
-                    if (Native.immediate()) {
+                    if (action == MotionEvent.ACTION_DOWN && Native.beginSlide(x, y)) {
+                        pointers.put(id, new float[]{x, y, 2});
+                        invalidate();
+                    } else if (Native.immediate()) {
                         // Mine screen: every finger is its own hash attempt.
                         String ev2 = Native.down(x, y, now);
                         if (haptics && ("tap".equals(ev2) || "reward".equals(ev2)))
@@ -678,6 +683,13 @@ public final class MainActivity extends Activity {
                     if (pointers.size() == 1) {
                         int i0 = ev.findPointerIndex(pointers.keyAt(0));
                         float[] st = pointers.valueAt(0);
+                        if (i0 >= 0 && st[2] == 2) {
+                            float x = (ev.getX(i0) - offX) / scale;
+                            act(Native.scrub(x - lastX, false, now));
+                            lastX = x;
+                            invalidate();
+                            break;
+                        }
                         if (i0 >= 0 && st[2] == 1) {
                             // Mine screen: a sideways slide moves along the workshop chain.
                             float x = (ev.getX(i0) - offX) / scale, y = (ev.getY(i0) - offY) / scale;
@@ -699,7 +711,7 @@ public final class MainActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP: {
                     float[] st = pointers.get(id);
-                    if (sliding) {
+                    if (sliding || st != null && st[2] == 2) {
                         act(Native.scrub(0, true, now));
                     } else if (st != null && st[2] == 0 && !dragging) {
                         act(Native.down(st[0], st[1], now));
@@ -722,7 +734,7 @@ public final class MainActivity extends Activity {
                     break;
                 }
                 case MotionEvent.ACTION_CANCEL:
-                    if (sliding) act(Native.scrub(0, true, now));
+                    if (sliding || pointers.size() == 1 && pointers.valueAt(0)[2] == 2) act(Native.scrub(0, true, now));
                     if (tracker != null) { tracker.recycle(); tracker = null; }
                     pointers.clear(); dragging = false; sliding = false; break;
             }

@@ -603,7 +603,7 @@ fn the_attack_lab_uses_your_own_farm_and_can_be_won_or_lost() {
     assert!(!attack::available(&mut g), "not without the money for a deposit");
     g.s.wallet = w;
     g.page = Page::Attack;
-    g.attack.pick = 3;
+    g.attack.f = 1.0;
     assert_eq!(attack::confirmations(&g, 0), 6);
     assert!(attack::start(&mut g, 0, T));
     assert!(!attack::available(&mut g), "not while one is running");
@@ -638,7 +638,7 @@ fn the_attack_lab_uses_your_own_farm_and_can_be_won_or_lost() {
     let (mut won, mut lost) = (0, 0);
     for _ in 0..30 {
         g.attack = Default::default();
-        g.attack.pick = 3;
+        g.attack.f = 1.0;
         g.s.attacks_won = 0;
         g.s.attack_scares = 0;
         g.s.wallet = 100_000 * 100_000_000;
@@ -653,7 +653,7 @@ fn the_attack_lab_uses_your_own_farm_and_can_be_won_or_lost() {
     let (mut won, mut lost) = (0, 0);
     for _ in 0..12 {
         g.attack = Default::default();
-        g.attack.pick = 0;
+        g.attack.f = 0.10;
         g.s.attacks_won = 0;
         g.s.attack_scares = 0;
         g.s.wallet = 100_000 * 100_000_000;
@@ -688,7 +688,7 @@ fn the_attack_lab_uses_your_own_farm_and_can_be_won_or_lost() {
     // Forced through anyway (the limit arrived mid-attack): the nodes refuse it.
     g.s.attacks_won = 2;
     g.attack = Default::default();
-    g.attack.pick = 3;
+    g.attack.f = 1.0;
     g.s.wallet = 100_000 * 100_000_000;
     assert!(attack::start(&mut g, 0, now));
     g.s.attacks_won = 3;
@@ -3684,26 +3684,35 @@ fn special_sats_are_counted_exactly_and_belong_to_whoever_owns_the_coinbase() {
     assert!(!g.research_req_met(sathunt), "not before the first inscription");
     { let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(850_000, d, tm); }
     assert!(g.research_req_met(sathunt));
+    let mine = |g: &mut Game, heights: &[u64], solo: bool| {
+        let (d, tm) = (g.core.difficulty(), g.core.time());
+        g.core.set_chain(*heights.last().unwrap(), d, tm);
+        for &height in heights {
+            g.s.recent.push_back(BlockRec { height, who: if solo { 1 } else { 4 }, ..Default::default() });
+        }
+        g.sats_found(heights.len() as u64, solo, T);
+    };
     // Without the index nothing is found.
-    g.sats_found(3, true, T);
+    mine(&mut g, &[850_000, 850_001, 850_002], true);
     assert_eq!(g.sats_total(), 0);
     g.s.research.push("sathunt".into());
     assert_eq!(g.sat_level(), 1);
-    g.sats_found(2, true, T);
+    mine(&mut g, &[850_003, 850_004], true);
     assert_eq!(g.s.sat_counts[UNCOMMON], 2);
     assert_eq!(g.s.sat_counts[ALPHA], 0, "marketplace categories need their own research");
     let v1 = g.s.sat_value;
     assert_eq!(v1, 2 * (sats::CATS[UNCOMMON].value - sats::SPLIT_COST));
-    // They wait in the coinbase like the reward: sold when the block matures.
-    assert!((g.immature_merged_total() - v1 as f64).abs() < 1.0);
+    // They stay in their own inventory until mature and explicitly sold.
+    assert_eq!(g.sat_inventory(UNCOMMON), (0, 2, 0));
+    assert_eq!(g.immature_merged_total(), 0.0);
     g.s.research.push("exotics".into());
     assert_eq!(g.sat_level(), 2);
-    g.sats_found(1, true, T);
+    mine(&mut g, &[850_005], true);
     assert_eq!(g.s.sat_counts[BLACK], 1);
     assert!(g.s.sat_counts[ALPHA] >= 3 && g.s.sat_counts[OMEGA] >= 3);
     // Mined for a pool, the coinbase is the pool's: nothing for you.
     let before = g.sats_total();
-    g.sats_found(4, false, T);
+    mine(&mut g, &[850_006, 850_007, 850_008, 850_009], false);
     assert_eq!(g.sats_total(), before);
     assert_eq!(g.s.sat_pool_kept, 4);
     // It is small change next to the subsidy.
@@ -3712,7 +3721,7 @@ fn special_sats_are_counted_exactly_and_belong_to_whoever_owns_the_coinbase() {
     // Bitmap is counted, and worth nothing.
     g.s.research.push("bitmap".into());
     let v = g.s.sat_value;
-    g.sats_found(1, true, T);
+    mine(&mut g, &[850_010], true);
     assert_eq!(g.s.bitmaps, 1);
     assert_eq!(g.s.sat_value - v, per_block as u64);
     // The page shows them grouped.
@@ -3762,7 +3771,7 @@ fn every_attack_leaves_bch_cheaper_until_winning_loses_money() {
     let mut tries = 0;
     loop {
         g.attack = Default::default();
-        g.attack.pick = 3;
+        g.attack.f = 1.0;
         g.s.attacks_won = 2;
         assert!(attack::start(&mut g, 0, now));
         let mut published = false;

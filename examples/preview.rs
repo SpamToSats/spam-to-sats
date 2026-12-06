@@ -96,7 +96,7 @@ fn main() {
     g.s.ms_done.push("attack51".into()); g.page = Page::Attack; g.s.power = POWER.len() - 1; g.apply_params(); g.s.wallet = 5000 * 100_000_000;
     g.s.node_down = false; g.s.dev_down.clear(); g.s.dev_back.clear(); g.s.next_node_fault = i64::MAX / 2; g.s.next_dev_fault = i64::MAX / 2; g.s.next_outage = i64::MAX / 2; g.s.next_net_fault = i64::MAX / 2; g.apply_params();
     dump(&mut g, "60-attack-setup", now); g.scroll = 520.0; dump(&mut g, "60-attack-setup-b", now); g.scroll = 0.0;
-    g.attack.pick = 1; hash_atlas::attack::start(&mut g, 1, now);
+    g.attack.f = 0.25; hash_atlas::attack::start(&mut g, 1, now);
     for _ in 0..500 { now += 33; g.tick(now); if g.attack.public >= 5 { break; } }
     dump(&mut g, "61-attack-running", now);
     g.attack.credited = true; g.attack.public = 7; g.attack.secret = 9; dump(&mut g, "62-attack-ahead", now);
@@ -246,9 +246,23 @@ fn main() {
     g.enter_era(era_index("halving4").unwrap(), now); g.page = Page::Mine; dump(&mut g, "95-era-card-film", now); g.era_card_seen = true;
     { let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(850_000, d, tm); }
     g.page = Page::Rigs; g.scroll = 0.0; dump(&mut g, "95-sats-locked", now); g.scroll = g.max_scroll; dump(&mut g, "95-sats-locked", now);
-    for r in ["sathunt", "exotics", "bitmap"] { g.s.research.push(r.into()); }
-    g.s.total_earned = 40 * 312_500_000; g.sats_found(37, true, now); g.sats_found(5, false, now);
-    g.scroll = 0.0; dump(&mut g, "95-sats-a", now); g.scroll = g.max_scroll; dump(&mut g, "95-sats-a", now); g.scroll = (g.max_scroll - 500.0).max(0.0); dump(&mut g, "95-sats-b", now); g.scroll = 0.0;
+    for r in ["sathunt", "exotics", "bitmap", "autodump"] { if !g.has(r) { g.s.research.push(r.into()); } }
+    g.s.recent.clear(); g.s.sat_scan_h = 0;
+    g.s.total_earned = 40 * 312_500_000;
+    // A rare sat and five uncommons mature; the epic still needs 50 blocks.
+    for height in [838_656, 839_880, 839_881, 839_882, 839_883, 839_884, 840_000] {
+        let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(height, d, tm);
+        g.s.recent.push_back(BlockRec { height, who: 1, reward: 0, fee: 0, interval: 600.0, at: tm, node: 0 });
+        g.sats_found(1, true, now);
+    }
+    { let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(840_050, d, tm); }
+    g.mature(false); g.toggle_sats_auto(hash_atlas::sats::OMEGA);
+    g.check_achievements(now); g.fx.clear(); g.toast = None;
+    g.sats_found(5, false, now);
+    g.scroll = 0.0; ui::render(&mut g, 6000.0, now, -1);
+    let start = g.hits.iter().find(|b| b.id == "sats:sell:0").unwrap().y;
+    g.scroll = (start - 240.0).max(0.0); dump(&mut g, "95-sats-a", now);
+    g.scroll += 350.0; dump(&mut g, "95-sats-b", now); g.scroll = 0.0;
     g.page = Page::Code; dump(&mut g, "95-code-late", now); g.page = Page::Mine;
     { let keep = g.s.era; let seen = g.p.seen.clone(); g.enter_era(era_index("pools").unwrap(), now); g.era_card_seen = true; g.away = None; g.fx.clear(); g.p.seen.retain(|x| x != "merged"); g.page = Page::Mine; dump(&mut g, "93-extra-film", now); g.p.seen = seen; g.enter_era(keep, now); g.era_card_seen = true; g.away = None; g.fx.clear(); }
     { let keep = g.s.era; g.enter_era(era_index("fees").unwrap(), now); g.page = Page::Mine; dump(&mut g, "94-last-era-card", now); g.era_card_seen = true;

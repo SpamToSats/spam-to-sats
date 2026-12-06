@@ -158,6 +158,7 @@
     } catch (e) {}
   }
   function layout() {
+    if (ready && down && (down.range || sliding)) ev(ex.ha_scrub(0, 1, Date.now()));
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     var w = window.innerWidth, h = window.innerHeight;
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
@@ -278,19 +279,20 @@
   var down = null, dragging = false, sliding = false, lastX = 0, lastY = 0, flingV = 0, flingAt = 0, vY = 0, vT = 0;
   function pt(e) { return [(e.clientX - offX) / scale, (e.clientY - offY) / scale]; }
   canvas.addEventListener('pointerdown', function (e) {
-    if (!ready) return;
+    if (!ready || down && down.range) return;
     audio();
     var p = pt(e), now = Date.now();
     flingV = 0; dragging = false; sliding = false; lastX = p[0]; lastY = p[1]; vY = 0; vT = now;
-    var imm = ex.ha_immediate();
+    var range = ex.ha_begin_slide(p[0], p[1]), imm = !range && ex.ha_immediate();
     if (imm) ev(ex.ha_down(p[0], p[1], now));
-    down = { x: p[0], y: p[1], imm: imm, id: e.pointerId };
+    down = { x: p[0], y: p[1], imm: imm, range: range, id: e.pointerId };
     try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
     e.preventDefault();
   });
   canvas.addEventListener('pointermove', function (e) {
     if (!down || e.pointerId !== down.id) return;
     var p = pt(e), now = Date.now(), dx = p[0] - down.x, dy = p[1] - down.y;
+    if (down.range) { ev(ex.ha_scrub(p[0] - lastX, 0, now)); lastX = p[0]; return; }
     if (!dragging && !sliding && Math.abs(dx) > 14 && Math.abs(dx) > 1.5 * Math.abs(dy)) { sliding = true; lastX = p[0]; }
     if (sliding) { ev(ex.ha_scrub(p[0] - lastX, 0, now)); lastX = p[0]; return; }
     if (down.imm) return;
@@ -304,17 +306,18 @@
   function up(e) {
     if (!down || e.pointerId !== down.id) return;
     var now = Date.now();
-    if (sliding) ev(ex.ha_scrub(0, 1, now));
+    if (down.range || sliding) ev(ex.ha_scrub(0, 1, now));
     else if (!down.imm && !dragging) ev(ex.ha_down(down.x, down.y, now));
     else if (dragging && now - vT < 80 && Math.abs(vY) > 0.25) { flingV = Math.max(-6, Math.min(6, vY)); flingAt = performance.now(); }
     down = null; dragging = false; sliding = false;
   }
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', function (e) {
-    if (down && sliding) ev(ex.ha_scrub(0, 1, Date.now()));
+    if (!down || e.pointerId !== down.id) return;
+    if (down.range || sliding) ev(ex.ha_scrub(0, 1, Date.now()));
     down = null; dragging = false; sliding = false;
   });
-  canvas.addEventListener('wheel', function (e) { if (ready) { ex.ha_drag(-e.deltaY / scale); e.preventDefault(); } }, { passive: false });
+  canvas.addEventListener('wheel', function (e) { if (ready) { if (!down || !down.range) ex.ha_drag(-e.deltaY / scale); e.preventDefault(); } }, { passive: false });
   window.addEventListener('keydown', function (e) {
     if (ready && (e.key === 'Escape' || e.key === 'Backspace')) ev(ex.ha_back(Date.now()));
   });

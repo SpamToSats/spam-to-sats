@@ -74,7 +74,7 @@ python3 tools/narrate.py --only <film id>     # needs Piper and a voice model, s
 ## Installing
 
 ```sh
-adb install -r out/Spam-to-Sats-1.0.1.apk
+adb install -r out/Spam-to-Sats-1.0.2.apk
 ```
 
 or copy the file to the phone and open it (allow installing from that source).

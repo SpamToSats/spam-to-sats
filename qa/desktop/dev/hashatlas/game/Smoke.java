@@ -27,6 +27,7 @@ public final class Smoke {
         String ev = Native.boot(save.getAbsolutePath(), "es", Files.readAllBytes(new File(assets, "core.wasm").toPath()), now);
         // The chapter card comes first; its left button plays the film.
         if (!ev.isEmpty()) throw new IllegalStateException("boot event: " + ev);
+        if (Native.beginSlide(-1, -1)) throw new IllegalStateException("slider captured outside its track");
         draw(assets, now + 100, -1);
         for (float y = 300; y < 760 && !"vo:play:postage".equals(ev); y += 12) ev = Native.down(110, y, now + 200);
         if (!"vo:play:postage".equals(ev)) throw new IllegalStateException("film button not found: " + ev);

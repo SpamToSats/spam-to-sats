@@ -257,6 +257,48 @@ function settings(w) {
     }
   }
   console.log('ok: all top-level and More pages at portrait and landscape sizes');
+  // Exercise the custom BCH slider through the actual pointer bridge, including
+  // its translated coordinates in the wide layout and cancellation on touch loss.
+  for (const [width, height] of [[390, 680], [844, 390]]) {
+    replay.resize(width, height);
+    const hw = freshCampaign.hw.slice(); hw[6] = 300;
+    assert.equal(replay.import({ ...freshCampaign, era: 18, hw, power: 5, wallet: 1e12,
+      ms_done: ['attack51'], next_node_fault: 9e15, next_dev_fault: 9e15, next_outage: 9e15, next_net_fault: 9e15 }), 1);
+    // Seed the historical chain through the core ABI, at modern difficulty.
+    replay.ex.set_chain(681408, 1e13, 0);
+    tapLabel(replay, 'More'); tapLabel(replay, '51% attack'); tapLabel(replay, '+');
+    const minus = replay.calls.labels.find(p => p.s === '−' && p.visible);
+    const plus = replay.calls.labels.find(p => p.s === '+' && p.visible);
+    assert(minus && plus, 'custom hashrate controls visible');
+    const x = (minus.x + plus.x) / 2, y = minus.y - 5;
+    if (width > 600) assert(x > width / 2, 'slider is in the wide layout right pane');
+    const pointer = (type, px, py) => replay.handlers[type]({ clientX: px, clientY: py, pointerId: 17, preventDefault() {} });
+    const allocation = () => {
+      const label = replay.calls.labels.find(p => p.s.includes('% of your farm ·'));
+      assert(label, 'selected farm allocation displayed');
+      return { value: parseFloat(label.s), y: label.y };
+    };
+    pointer('pointerdown', x, y); screen(replay);
+    const selected = allocation();
+    pointer('pointermove', x, y + 45); screen(replay);
+    assert.deepEqual(allocation(), selected, 'vertical drift inside captured slider neither scrolls nor changes allocation');
+    pointer('pointermove', x + 40, y + 45); screen(replay);
+    const moved = allocation();
+    assert(moved.value > selected.value && moved.y === selected.y, 'rightward drag raises allocation without scrolling');
+    pointer('pointerup', x + 40, y + 45);
+    pointer('pointermove', x + 80, y); screen(replay);
+    assert.equal(allocation().value, moved.value, 'pointer release ends slider capture');
+    pointer('pointerdown', x, y); pointer('pointermove', x + 20, y - 30); screen(replay);
+    const cancelled = allocation().value;
+    pointer('pointercancel', x + 20, y - 30);
+    pointer('pointermove', x + 80, y); screen(replay);
+    assert.equal(allocation().value, cancelled, 'pointer cancellation ends slider capture');
+    pointer('pointerdown', 8, height / 2);
+    pointer('pointermove', 40, height / 2); pointer('pointermove', 80, height / 2);
+    pointer('pointerup', 80, height / 2); screen(replay);
+    assert.equal(allocation().value, cancelled, 'unrelated horizontal swipe cannot change hashrate');
+  }
+  console.log('ok: custom BCH slider drag, vertical drift, release, cancellation and wide-layout coordinates');
   for (const [width, height] of [[390, 680], [844, 390]]) {
     replay.resize(width, height);
     assert.equal(replay.import(freshCampaign), 1);

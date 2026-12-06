@@ -252,10 +252,20 @@ pub struct Save {
     /// Attack lab: successful attacks (exchanges get more careful each time).
     pub attacks_won: u32,
     pub attacks_lost: u32,
-    /// Special satoshis split off from your own coinbases, by category
-    /// (see `sats::CATS`), their value after fees, and the bookkeeping.
+    /// Lifetime discoveries by category (overlapping labels), retained for
+    /// achievements and old saves. This is not the unsold inventory.
     pub sat_counts: Vec<u64>,
     pub sat_value: u64,
+    /// Unique mature sats held by primary category, and their net sale quotes.
+    /// Default-empty fields never recreate inventory already sold by old saves.
+    pub sat_ready: [u64; 6],
+    pub sat_ready_value: [u64; 6],
+    /// Newly found sats stay locked until their own coinbase matures.
+    pub sat_pending: Vec<crate::sats::SatBatch>,
+    /// Optional sale automation per category, independent of merged mining.
+    pub sat_auto: [bool; 6],
+    /// Proceeds actually received from the new special-sat inventory.
+    pub sat_sold: u64,
     pub sat_scan_h: u64,
     pub sat_pool_kept: u64,
     pub sat_told: bool,
@@ -929,6 +939,12 @@ impl Game {
                     base.wallet = 0;
                     base.immature.clear();
                     base.immature_merged.clear();
+                    base.sat_ready = [0; 6];
+                    base.sat_ready_value = [0; 6];
+                    base.sat_pending.clear();
+                    base.sat_auto = [false; 6];
+                    base.sat_sold = 0;
+                    base.sat_scan_h = 0;
                     base.stake = 0;
                     base.unbond = 0;
                     base.stake_earned = 0.0;
@@ -1506,6 +1522,7 @@ impl Game {
             }
         });
         self.merged_release(merged);
+        self.mature_sats(all);
         paid
     }
     /// Merged-mined coins that came with `sat` of your own solo blocks: set
@@ -2943,7 +2960,6 @@ impl Game {
                 // your part block by block (see `pool_block`).
                 self.s.pool_found += d_own;
                 self.s.era_fee_skip += d_fee;
-                self.sats_found(d_own, false, now);
             } else {
                 self.s.era_solo += d_own;
                 if d_own > 0 && self.pools_open() {
@@ -2956,7 +2972,6 @@ impl Game {
                 // your own block too: they wait their 100 blocks like the
                 // reward. (A pool pays you both at once from its funds.)
                 self.merged_wait(d_earn as f64);
-                self.sats_found(d_own, true, now);
             }
             self.s.era_earned = earned;
             self.mature(false);
@@ -3019,6 +3034,11 @@ impl Game {
         for (i, ev) in events.into_iter().enumerate() {
             let animate = !quiet && i + 8 >= n;
             self.on_event(ev, now, animate, sum);
+        }
+        if self.kind() == Kind::Main {
+            // Rarity and maturity need the accepted heights just recorded above.
+            self.sats_found(d_own, !self.pool_active(), now);
+            self.mature_sats(false);
         }
         let share = self.share();
         if self.kind() == Kind::Main && self.s.era > first_mainnet_era() && share > self.s.best_share {
@@ -3759,6 +3779,7 @@ impl Game {
             Ach::MsBonus(n) => (s.ms_bonus.len() as f64, n as f64),
             Ach::Attacks(n) => (s.attacks_won as f64, n as f64),
             Ach::Sats(n) => (s.sat_counts.iter().sum::<u64>() as f64, n as f64),
+            Ach::SatCategory(category, n) => (s.sat_counts.get(category).copied().unwrap_or(0) as f64, n as f64),
             Ach::AttackDid(id) => (s.attack_flags.iter().any(|x| x == id) as u8 as f64, 1.0),
             Ach::Retired(n) => (s.retired.len() as f64, n as f64),
             Ach::PoolPays(n) => ((s.total_pool > 0) as u8 as f64 * n as f64, n as f64),

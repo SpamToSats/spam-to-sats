@@ -256,6 +256,31 @@ fn attack_lab_choices_and_exit_controls_can_be_reached() {
             for i in 0..attack::REDIRECT.len() {
                 assert!(ids.contains(&format!("atk:f:{i}")));
             }
+            for id in ["atk:hashrate", "atk:less", "atk:more"] {
+                assert!(ids.contains(id), "{lang} {w}x{h}: {id}");
+            }
+            g.scroll = 0.0;
+            let slider = loop {
+                ui::render_viewport(&mut g, w, h, T, -1);
+                if let Some(hit) = g.hits.iter().find(|b| b.id == "atk:hashrate" && unobscured(&g, b, w, h, false)) {
+                    break hit.clone();
+                }
+                assert!(g.scroll < g.max_scroll);
+                g.scroll = (g.scroll + 24.0).min(g.max_scroll);
+            };
+            let y = slider.y + slider.h / 2.0;
+            assert!(ui::begin_slide(&mut g, slider.x + slider.w * 0.25, y));
+            assert!((attack::slider_position(g.attack.f) - 0.25).abs() < 1e-6);
+            let scroll = g.scroll;
+            ui::slide(&mut g, slider.w * 0.5, false, T);
+            assert!((attack::slider_position(g.attack.f) - 0.75).abs() < 1e-6);
+            assert_eq!(g.scroll, scroll);
+            ui::slide(&mut g, 0.0, true, T);
+            assert_eq!(g.attack.slider_width, None);
+            ui::slide(&mut g, slider.w, true, T);
+            assert!((attack::slider_position(g.attack.f) - 0.75).abs() < 1e-6, "outside slider: no change");
+            ui::press(&mut g, slider.x + slider.w * 0.2, y, T);
+            assert!((attack::slider_position(g.attack.f) - 0.2).abs() < 1e-6);
             for i in 0..attack::DEPOSITS.len() {
                 assert!(ids.contains(&format!("atk:go:{i}")));
             }
@@ -272,6 +297,119 @@ fn attack_lab_choices_and_exit_controls_can_be_reached() {
                 g.attack.phase = phase;
                 let ids = scroll_controls(&mut g, w, h);
                 assert!(ids.contains("atk:again"));
+            }
+        }
+    }
+}
+
+fn sats_fixture(name: &str, lang: &str) -> Game {
+    let mut g = fresh(name, lang);
+    g.enter_era(era_index("halving4").unwrap(), T);
+    ready(&mut g);
+    g.page = Page::Rigs;
+    g.s.ms_queue.clear();
+    g.s.research = vec!["sathunt".into(), "exotics".into(), "autodump".into()];
+    let (difficulty, time) = (g.core.difficulty(), g.core.time());
+    g.core.set_chain(850_000, difficulty, time);
+    g.s.sat_ready = [1, 2, 3, 4, 5, 6];
+    g.s.sat_ready_value = [10_000, 20_000, 30_000, 40_000, 50_000, 60_000];
+    g
+}
+
+fn scrolled_control(g: &mut Game, id: &str, w: f32, h: f32) -> (f32, f32) {
+    g.scroll = 0.0;
+    loop {
+        ui::render_viewport(g, w, h, T, -1);
+        if let Some(b) = g.hits.iter().find(|b| {
+            b.id == id && b.h >= 30.0 && unobscured(g, b, w, h, false)
+        }) {
+            return (b.x + b.w / 2.0, b.y + b.h / 2.0);
+        }
+        assert!(g.scroll < g.max_scroll, "{w}x{h}: inaccessible control {id}");
+        g.scroll = (g.scroll + 24.0).min(g.max_scroll);
+    }
+}
+
+#[test]
+fn sats_sale_and_auto_controls_reach_only_the_selected_category_at_every_size() {
+    for lang in ["en", "es"] {
+        for &(w, h) in VIEWS {
+            let mut g = sats_fixture("sats-controls", lang);
+            let counts = g.s.sat_ready;
+            let values = g.s.sat_ready_value;
+            let ids = scroll_controls(&mut g, w, h);
+            for i in 0..counts.len() {
+                for action in ["sell", "auto"] {
+                    assert!(ids.contains(&format!("sats:{action}:{i}")), "{lang} {w}x{h}: {action}:{i}");
+                }
+                let sell_id = format!("sats:sell:{i}");
+                let auto_id = format!("sats:auto:{i}");
+                let (x, y) = scrolled_control(&mut g, &sell_id, w, h);
+                let wallet = g.s.wallet;
+                assert_eq!(ui::press(&mut g, x, y, T), "buy");
+                let mut remaining_counts = counts;
+                let mut remaining_values = values;
+                remaining_counts[i] = 0;
+                remaining_values[i] = 0;
+                assert_eq!(g.s.sat_ready, remaining_counts);
+                assert_eq!(g.s.sat_ready_value, remaining_values);
+                assert_eq!(g.s.wallet, wallet + values[i]);
+
+                // Disabled Scene buttons retain their hit region; the action must deny resale.
+                ui::render_viewport(&mut g, w, h, T, -1);
+                let (x, y) = control(&g, &sell_id, w, h, false);
+                assert_eq!(ui::press(&mut g, x, y, T), "deny");
+                assert_eq!(g.s.wallet, wallet + values[i]);
+
+                g.s.sat_ready = counts;
+                g.s.sat_ready_value = values;
+                ui::render_viewport(&mut g, w, h, T, -1);
+                let (x, y) = control(&g, &auto_id, w, h, false);
+                assert_eq!(ui::press(&mut g, x, y, T), "click");
+                let mut automatic = [false; 6];
+                automatic[i] = true;
+                assert_eq!(g.s.sat_auto, automatic);
+                assert_eq!(g.s.sat_ready, remaining_counts);
+                assert_eq!(g.s.sat_ready_value, remaining_values);
+                assert_eq!(g.s.wallet, wallet + 2 * values[i]);
+
+                let resumed = Game::open(g.dir.to_str().unwrap(), lang, WASM, T).unwrap();
+                assert_eq!(resumed.s.sat_auto, automatic, "the UI action must save its choice");
+                assert_eq!(resumed.s.sat_ready, remaining_counts);
+                assert_eq!(resumed.s.sat_ready_value, remaining_values);
+
+                ui::render_viewport(&mut g, w, h, T, -1);
+                let (x, y) = control(&g, &auto_id, w, h, false);
+                assert_eq!(ui::press(&mut g, x, y, T), "click");
+                assert_eq!(g.s.sat_auto, [false; 6]);
+                assert_eq!(g.s.wallet, wallet + 2 * values[i]);
+                g.s.sat_ready = counts;
+                g.s.sat_ready_value = values;
+            }
+            let resumed = Game::open(g.dir.to_str().unwrap(), lang, WASM, T).unwrap();
+            assert_eq!(resumed.s.sat_auto, [false; 6], "turning Auto off must also persist");
+        }
+    }
+}
+
+#[test]
+fn disabled_sats_controls_do_not_sell_or_enable_auto_without_research() {
+    for lang in ["en", "es"] {
+        for &(w, h) in VIEWS {
+            let mut g = sats_fixture("sats-disabled", lang);
+            g.s.research.retain(|r| r != "autodump");
+            g.s.sat_ready = [0; 6];
+            g.s.sat_ready_value = [0; 6];
+            let wallet = g.s.wallet;
+            for i in 0..6 {
+                let (x, y) = scrolled_control(&mut g, &format!("sats:sell:{i}"), w, h);
+                assert_eq!(ui::press(&mut g, x, y, T), "deny");
+                let (x, y) = control(&g, &format!("sats:auto:{i}"), w, h, false);
+                assert_eq!(ui::press(&mut g, x, y, T), "deny");
+                assert_eq!(g.s.wallet, wallet);
+                assert_eq!(g.s.sat_ready, [0; 6]);
+                assert_eq!(g.s.sat_ready_value, [0; 6]);
+                assert_eq!(g.s.sat_auto, [false; 6]);
             }
         }
     }

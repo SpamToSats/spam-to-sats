@@ -761,6 +761,10 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         g.overlay_scroll = 0.0;
     }
     match id {
+        "atk:hashrate" => {
+            g.attack.slider_width = None;
+            ok(crate::attack::select_slider(g, f64::from((x - hit.x) / hit.w)), "click")
+        }
         "orientation" => {
             g.p.orientation = (g.p.orientation + 1) % 3;
             g.save_prefs();
@@ -1157,6 +1161,18 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
                 "click".into()
             } else if let Some(c) = id.strip_prefix("dev:") {
                 ok(g.dev(c, now), "buy")
+            } else if let Some(i) = id.strip_prefix("sats:sell:").and_then(|v| v.parse::<usize>().ok()) {
+                let value = g.sell_sats(i);
+                if value > 0 {
+                    g.buy_flash = now;
+                    g.toast(format!("+{}", fmt_btc(value, g.en())), now, 1);
+                    g.save(now);
+                }
+                ok(value > 0, "buy")
+            } else if let Some(i) = id.strip_prefix("sats:auto:").and_then(|v| v.parse::<usize>().ok()) {
+                let changed = g.toggle_sats_auto(i);
+                if changed { g.save(now); }
+                ok(changed, "click")
             } else if id.starts_with("atk:") {
                 crate::attack::press(g, id, now)
             } else if id.starts_with("cine:") {
@@ -1411,7 +1427,21 @@ pub fn exploit_shown(g: &Game) -> bool {
     g.exploit_pending() && g.away.is_none() && g.era_card_seen && g.page == Page::Mine
 }
 
-/// A sideways slide: scrubs a film, or moves along the workshop chain.
+/// Only a slider under the pointer captures movement before the scroll gesture.
+pub fn begin_slide(g: &mut Game, x: f32, y: f32) -> bool {
+    g.attack.slider_width = None;
+    if g.page != Page::Attack || g.attack.phase != crate::attack::Phase::Setup || g.overlay_max_scroll > 0.0 {
+        return false;
+    }
+    let Some(hit) = g.hits.iter().rev().find(|b| b.has(x, y)).cloned() else { return false };
+    if hit.id != "atk:hashrate" || hit.w <= 0.0 || !crate::attack::select_slider(g, f64::from((x - hit.x) / hit.w)) {
+        return false;
+    }
+    g.attack.slider_width = Some(hit.w);
+    true
+}
+
+/// A sideways slide: adjusts a captured slider, scrubs a film, or moves a chain.
 pub fn slide(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
     if g.overlay_max_scroll > 0.0 {
         return String::new();

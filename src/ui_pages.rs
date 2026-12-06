@@ -179,7 +179,7 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     }
     // Special satoshis, once ordinal theory exists.
     if g.kind() == Kind::Main && g.s.era >= era_index("halving4").unwrap_or(usize::MAX) && g.core.height() >= crate::sats::ORDINALS_FROM {
-        y = section(s, y, if en { "SPECIAL SATOSHIS · SPLIT OFF AND SOLD" } else { "SATOSHIS ESPECIALES · SE SEPARAN Y SE VENDEN" });
+        y = section(s, y, if en { "SPECIAL SATOSHIS · COLLECTION" } else { "SATOSHIS ESPECIALES · COLECCIÓN" });
         y = crate::sats::card(g, s, y);
     }
     // Farm view.

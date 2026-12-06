@@ -77,6 +77,10 @@ pub extern "C" fn ha_down(x: f32, y: f32, now: f64) -> usize {
     out(with(|g| ui::press(g, x, y, now as i64)).unwrap_or_default().into_bytes())
 }
 #[no_mangle]
+pub extern "C" fn ha_begin_slide(x: f32, y: f32) -> i32 {
+    with(|g| ui::begin_slide(g, x, y)).unwrap_or(false) as i32
+}
+#[no_mangle]
 pub extern "C" fn ha_drag(dy: f32) {
     with(|g| ui::drag(g, dy));
 }

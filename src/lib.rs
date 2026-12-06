@@ -104,6 +104,10 @@ mod android {
         jout(&e, &out)
     }
     #[no_mangle]
+    pub extern "system" fn Java_dev_hashatlas_game_Native_beginSlide(_: JNIEnv, _: JClass, x: jfloat, y: jfloat) -> jboolean {
+        with(|g| ui::begin_slide(g, x, y)).unwrap_or(false) as jboolean
+    }
+    #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_drag(_: JNIEnv, _: JClass, dy: jfloat) {
         with(|g| ui::drag(g, dy));
     }
