@@ -711,6 +711,7 @@ pub fn more(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         ("sources", Icon::Info, g.t("Fuentes", "Sources"), g.t("Documentos de cada época", "Each era's documents")),
         ("attacklab", Icon::Bolt, g.t("Ataque 51 %", "51% attack"), if crate::attack::available(g) { g.t("Puedes atacar ahora", "You can attack now") } else if g.attack.phase == crate::attack::Phase::Running { g.t("Ataque en marcha", "Attack under way") } else if crate::attack::unlocked(g) { g.t("Minijuego: el lado oscuro", "Minigame: the dark side") } else { g.t("Bloque 523.000 (2018)", "Block 523,000 (2018)") }),
         ("settings", Icon::Gear, g.t("Ajustes", "Settings"), g.t("Idioma, sonido, copia", "Language, sound, backup")),
+        ("url:https://github.com/SpamToSats/spam-to-sats", Icon::Link, "GitHub ↗".into(), g.t("Código fuente · MIT", "Source code · MIT")),
         #[cfg(not(feature = "ios_app"))]
         ("donate", Icon::Coins, g.t("Donar", "Donate"), g.t("Apoya el juego con bitcoin", "Support the game with bitcoin")),
     ];

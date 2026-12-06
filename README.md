@@ -20,7 +20,7 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 | Platform | How |
 |---|---|
 | Android (arm64, Android 8+) | [Download the signed APK](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Build it yourself](docs/BUILD-ANDROID.md) |
-| Web / Linux, Windows and macOS browsers | [Play in your browser](https://spam-to-sats.vercel.app) · [Build static files](docs/BUILD-WEB.md). Tested in Chrome. |
+| Web / Linux, Windows and macOS browsers | [Play in your browser](https://spamtosats.com) · [Build static files](docs/BUILD-WEB.md). Tested in Chrome. |
 | iOS | Experimental web-view wrapper without donations; prepare its resources with `bash ios/build.sh`. No Xcode project or verified iOS build yet: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
 
 For all commands, prerequisites and the status of each platform in Spanish, see [docs/BUILD.es.md](docs/BUILD.es.md). There is no native desktop application; `qa/desktop/` is a Linux JNI test and screenshot tool.
