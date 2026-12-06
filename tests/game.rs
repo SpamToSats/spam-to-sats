@@ -824,6 +824,7 @@ fn merged_mining_is_a_fading_extra_that_must_be_sold() {
     g.s.speed = 20;
     assert_eq!(g.merged_bonus(), 0.0, "nothing without the research");
     g.s.research.push("merged".into());
+    g.s.research.push("auxnodes".into());
     let b0 = g.merged_bonus();
     assert!(b0 > 0.03 && b0 < 0.09, "Namecoin in 2012: {b0}");
     let mut now = T;
@@ -862,9 +863,8 @@ fn merged_mining_is_a_fading_extra_that_must_be_sold() {
     // (Counting what is still maturing on both sides.)
     g.mature(true);
     let extra = g.s.total_merged - t1;
-    let blocks = g.s.wallet - w1 - extra;
-    let ratio = extra as f64 / blocks as f64;
-    assert!((ratio - g.merged_bonus()).abs() < 0.01, "ratio {ratio}");
+    assert!(extra > 0, "independent auxiliary finds are sold once mature");
+    assert!(g.s.wallet > w1, "BTC and auxiliary mining both advance");
     assert_eq!(g.s.merged_bag, 0.0);
     // The extra fades with the chain's history, and Fractal burns out fast.
     let nmc = &MERGED[0];
@@ -1979,6 +1979,7 @@ fn merged_mining_is_an_idea_of_2010_that_pays_nothing_until_namecoin_uses_it() {
     assert_eq!(g.merged_bonus(), 0.0, "no chain uses it yet");
     assert!(!g.buy_research("autodump", T), "nothing to sell yet");
     g.enter_era(era_index("fpga").unwrap(), T);
+    g.s.research.push("auxnodes".into());
     assert!(g.merged_bonus() > 0.0, "Namecoin is live from block 150,000");
     assert!(g.buy_research("autodump", T));
 }
@@ -2011,6 +2012,7 @@ fn a_per_share_pool_pays_once_per_network_block() {
     assert!(g.s.wallet > w && g.s.pps_due == 0.0);
     // The auto-dumper can be switched off once owned.
     g.s.research.push("merged".into());
+    g.s.research.push("auxnodes".into());
     g.s.research.push("autodump".into());
     assert!(g.autodump());
     g.s.autodump_off = true;
@@ -3886,7 +3888,7 @@ fn the_rigs_page_draws_in_every_era() {
             for i in 0..HARDWARE.len() {
                 g.s.hw[i] = if (i as u64 + variant) % 3 == 0 { 0 } else { 1 + variant * 37 * (i as u64 + 1) };
             }
-            if variant >= 3 { g.s.research.push("merged".into()); g.s.research.push("autodump".into()); g.s.merged_bag = 1.0e7; }
+            if variant >= 3 { g.s.research.push("merged".into()); g.s.research.push("auxnodes".into()); g.s.research.push("autodump".into()); g.s.merged_bag = 1.0e7; }
             if variant == 4 { g.join_pool(0, T); }
             g.apply_params();
             g.page = Page::Rigs;

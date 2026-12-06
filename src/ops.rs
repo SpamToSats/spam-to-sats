@@ -765,13 +765,58 @@ impl Game {
         self.s.total_fees += fee_part as u64;
         self.s.era_pool_fees += fee_part as u64;
         self.s.pool_last = pay as u64;
-        self.merged_extra(pay);
     }
-    /// Merged-mined coins that come with `sat` of Bitcoin income.
-    pub fn merged_extra(&mut self, sat: f64) {
-        let bonus = self.merged_bonus();
-        if bonus > 0.0 && sat > 0.0 {
-            self.merged_release(sat * bonus);
+    /// One work clock per auxiliary chain; no BTC block or BTC payout is required.
+    pub fn merged_work(&mut self, sim_dt: f64, me: f64) {
+        if self.kind() != Kind::Main || !self.has("merged") || sim_dt <= 0.0 || me <= 0.0 {
+            return;
+        }
+        let difficulty = self.core.difficulty() * crate::sim::TWO_32;
+        if !difficulty.is_finite() || difficulty <= 0.0 || !me.is_finite() || !sim_dt.is_finite() {
+            return;
+        }
+        let h = self.core.height();
+        let reward = self.core.subsidy_sat(h + 1) as f64 + self.fee_btc_now() * 1e8;
+        let pool = self.pool();
+        let (hashes, part) = match pool {
+            Some(p) => {
+                let total = me + self.others_rate() * p.share;
+                (total, me / total * (1.0 - self.pool_fee(p)))
+            }
+            None => (me, 1.0),
+        };
+        for (i, m) in MERGED.iter().enumerate() {
+            let bonus = merged_rate(m, h);
+            if bonus <= 0.0 || !self.merged_available(m.id) {
+                continue;
+            }
+            // shortcut: calibrated work ratios replace full auxiliary networks;
+            // use per-chain difficulty histories if those networks become playable.
+            let mut work = hashes * sim_dt / difficulty * m.work_factor;
+            let mut need = self.s.merged_pending[i];
+            if !need.is_finite() || need <= 0.0 {
+                need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
+            }
+            let mut found = 0;
+            while work >= need {
+                work -= need;
+                found += 1;
+                need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
+            }
+            self.s.merged_pending[i] = need - work;
+            if found == 0 {
+                continue;
+            }
+            self.s.merged_blocks[i] += found;
+            let value = found as f64 * reward * bonus / m.work_factor * part;
+            if pool.is_some() {
+                // Auxiliary payouts are proportional even if BTC uses PPS/FPPS.
+                self.merged_release(value);
+            } else if let Some((_, amount)) = self.s.immature_merged.last_mut().filter(|(at, _)| *at == h) {
+                *amount += value;
+            } else {
+                self.s.immature_merged.push((h, value));
+            }
         }
     }
     /// Merged-mined coins worth `v` satoshis that can be sold now: the

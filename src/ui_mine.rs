@@ -1078,14 +1078,14 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
     }
     if main && yy + 12.0 <= end {
         let mb = g.merged_bonus();
-        if mb > 0.0005 {
+        if mb > 0.0005 || g.s.merged_bag >= 1.0 || g.immature_merged_total() >= 1.0 {
             let mut tail = if g.autodump() { (if en { "sold at once" } else { "se vende al instante" }).to_string() } else { format!("{} {}", if en { "unsold:" } else { "sin vender:" }, fmt_btc(g.s.merged_bag as u64, en)) };
-            // Mined solo, they wait 100 blocks like the reward.
+            // Pending auxiliary rewards remain visible after changing pools.
             let waiting = g.immature_merged_total();
             if waiting >= 1.0 {
                 tail += &format!(" · {} {}", if en { "maturing:" } else { "madurando:" }, fmt_btc(waiting as u64, en));
             }
-            s.text_w(x + 2.0, yy + 9.0, 8.5, 2, PURPLE, &format!("{} +{:.1} % · {tail}", if en { "MERGED MINING" } else { "MINERÍA FUSIONADA" }, mb * 100.0), w - 4.0);
+            s.text_w(x + 2.0, yy + 9.0, 8.5, 2, PURPLE, &format!("{} ≈ +{:.1} % · {tail}", if en { "MERGED MINING" } else { "MINERÍA FUSIONADA" }, mb * 100.0), w - 4.0);
             yy += 15.0;
         }
     }

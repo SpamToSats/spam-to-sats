@@ -113,7 +113,7 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     }
     // Merged mining.
     if g.has("merged") || g.s.era >= era_index("fpga").unwrap_or(usize::MAX) {
-        y = section(s, y, if en { "MERGED MINING · FREE EXTRA, SELL IT" } else { "MINERÍA FUSIONADA · EXTRA GRATIS, SE VENDE" });
+        y = section(s, y, if en { "MERGED MINING · THE SAME WORK" } else { "MINERÍA FUSIONADA · EL MISMO TRABAJO" });
         if !g.has("merged") {
             s.card(X, y, WW, 54.0, DIM);
             s.icon(Icon::Lock, X + 24.0, y + 27.0, 13.0, DIM);
@@ -122,30 +122,52 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         } else {
             let h = g.core.height();
             let total = g.merged_bonus();
-            y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 4, SOFT, if en {
-                "Other chains accept your Bitcoin work. It costs nothing extra and adds a percentage to each block of yours. None of them has displaced Bitcoin, and their value tends to fade: the prudent miner sells them for BTC."
+            y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 8, SOFT, if en {
+                "The same hashes can find auxiliary blocks without finding a Bitcoin block. Solo, you keep their rewards; in a supporting pool, you receive your share after its fee. These percentages are average estimates, not a bonus on every BTC block."
             } else {
-                "Otras cadenas aceptan tu trabajo de Bitcoin. No cuesta nada extra y suma un porcentaje a cada bloque tuyo. Ninguna ha desplazado a Bitcoin y su valor tiende a apagarse: el minero prudente las vende por BTC."
+                "Los mismos hashes pueden encontrar bloques auxiliares sin encontrar un bloque Bitcoin. En solo conservas su recompensa; en un pool compatible cobras tu parte menos su comisión. Estos porcentajes son medias estimadas, no un extra en cada bloque BTC."
             }) + 2.0;
-            if total <= 0.0 {
+            if !MERGED.iter().any(|m| h >= m.start) {
                 y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 9, AMBER, if en {
                     "No chain uses it yet, so for now you receive nothing. Namecoin will be the first, from block 150,000 (October 2011)."
                 } else {
                     "Todavía ninguna cadena la usa, así que de momento no recibes nada. Namecoin será la primera, desde el bloque 150.000 (octubre de 2011)."
                 }) + 2.0;
             }
-            for m in MERGED {
+            if let Some(p) = g.pool() {
+                let name = pool_roster(g.era().id)[g.pool_node_of(p) - 1].0;
+                y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 8, if total > 0.0 { PURPLE } else { AMBER }, &pool_merged_label(name, en)) + 4.0;
+            } else if !g.has("auxnodes") {
+                y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 5, AMBER, if en {
+                    "Solo mining needs «Pruned altcoin nodes». Buy the upgrade in Research once Namecoin launches; pools provide their own nodes."
+                } else {
+                    "En solo necesitas «Nodos podados de altcoins». Compra la mejora en Investigar cuando se lance Namecoin; los pools ponen sus propios nodos."
+                }) + 4.0;
+            } else {
+                y = s.para(X + 2.0, y + 6.0, 10.5, 14.5, 56, 5, DIM, if en {
+                    "Solo rewards mature before you can sell them. The game simplifies each auxiliary chain's wait to 100 Bitcoin blocks."
+                } else {
+                    "Las recompensas en solo maduran antes de venderse. El juego simplifica la espera de cada cadena auxiliar a 100 bloques Bitcoin."
+                }) + 4.0;
+            }
+            let waiting = g.immature_merged_total();
+            if waiting >= 1.0 {
+                y = s.para(X + 2.0, y + 6.0, 11.0, 15.0, 56, 3, AMBER, &format!("{} {}", if en { "Maturing:" } else { "Madurando:" }, fmt_btc(waiting as u64, en))) + 4.0;
+            }
+            for (i, m) in MERGED.iter().enumerate() {
                 let live = h >= m.start;
-                let r = merged_rate(m, h);
+                let paid = g.merged_available(m.id);
+                let r = if paid { merged_rate(m, h) } else { 0.0 };
                 let lines = wrap(m.about.get(en), 54);
-                let ch = 46.0 + if live { lines.len() as f32 * 14.5 } else { 0.0 };
+                let ch = 46.0 + if live { 16.0 + lines.len() as f32 * 14.5 } else { 0.0 };
                 s.card(X, y, WW, ch, if !live { DIM } else if r >= 0.005 { PURPLE } else { "#4B3D70" });
                 s.text_w(X + 14.0, y + 22.0, 13.5, 1, if live { TEXT } else { DIM }, m.name, WW - 130.0);
-                let right = if !live { format!("{} {} · #{}", if en { "from" } else { "desde" }, m.year, fmt_int(m.start, en)) } else { format!("+{:.2} %", r * 100.0) };
-                s.text(X + WW - 14.0, y + 22.0, 12.0, 7, if live { PURPLE } else { DIM }, &right);
+                let right = if !live { format!("{} {} · #{}", if en { "from" } else { "desde" }, m.year, fmt_int(m.start, en)) } else if !paid { (if !g.pool_active() { if en { "NODES REQUIRED" } else { "FALTAN NODOS" } } else if en { "NOT PAID" } else { "NO REPARTE" }).into() } else { format!("≈ +{:.2} %", r * 100.0) };
+                s.text(X + WW - 14.0, y + 22.0, 12.0, 7, if live && paid { PURPLE } else { DIM }, &right);
                 s.seg_bar(X + 14.0, y + 30.0, WW - 28.0, 5.0, if live { (r / m.peak) as f32 } else { 0.0 }, 30, PURPLE);
                 if live {
-                    let mut yy = y + 50.0;
+                    s.text_w(X + 14.0, y + 48.0, 10.0, 2, PURPLE, &format!("{}: {}", if en { "REWARDED BLOCKS" } else { "BLOQUES QUE TE PAGARON" }, fmt_int(g.s.merged_blocks[i], en)), WW - 28.0);
+                    let mut yy = y + 66.0;
                     for l in &lines {
                         s.text(X + 14.0, yy, 10.5, 0, SOFT, l);
                         yy += 14.5;
@@ -157,7 +179,7 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
             let bh = if owned { 96.0 } else { 62.0 };
             s.rect(X, y, WW, bh, 8.0, "#171230");
             s.stroke_rect(X + 0.5, y + 0.5, WW - 1.0, bh - 1.0, 8.0, 1.0, PURPLE);
-            s.text(X + 14.0, y + 20.0, 9.0, 2, PURPLE, &format!("TOTAL +{:.2} % {}", total * 100.0, if en { "ON WHAT YOU EARN" } else { "SOBRE LO QUE COBRAS" }));
+            s.text(X + 14.0, y + 20.0, 9.0, 2, PURPLE, &format!("≈ +{:.2} % · {}", total * 100.0, if en { "AVERAGE EXTRA INCOME" } else { "INGRESO EXTRA MEDIO" }));
             if g.autodump() {
                 s.icon(Icon::Check, X + 22.0, y + 42.0, 12.0, GREEN);
                 s.text_w(X + 36.0, y + 46.0, 11.5, 1, GREEN, &format!("{} · {} {}", if en { "Auto-dumper on" } else { "Autodumpeador activo" }, if en { "sold so far:" } else { "vendido hasta ahora:" }, fmt_btc(g.s.total_merged, en)), WW - 50.0);

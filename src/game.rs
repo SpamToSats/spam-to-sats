@@ -197,7 +197,7 @@ pub struct Save {
     pub immature: Vec<(u64, u64)>,
     /// Chain height the last time rewards were counted.
     pub immature_h: u64,
-    /// Merged-mined coins of your own solo blocks, waiting like the
+    /// Independently found auxiliary rewards, waiting like the
     /// reward itself: (height, value in satoshis when found).
     pub immature_merged: Vec<(u64, f64)>,
     /// The rule has been explained once.
@@ -278,6 +278,9 @@ pub struct Save {
     /// BTC obtained by selling merged-mined coins.
     pub total_merged: u64,
     pub merged_seen: Vec<String>,
+    /// Remaining normalized work and rewarded block counts, in MERGED order.
+    pub merged_pending: [f64; 6],
+    pub merged_blocks: [u64; 6],
     /// Hardware ids retired for good, and the machines each had.
     pub retired: Vec<String>,
     pub retired_units: Vec<u64>,
@@ -936,6 +939,8 @@ impl Game {
                     base.wallet = 0;
                     base.immature.clear();
                     base.immature_merged.clear();
+                    base.merged_pending = [0.0; 6];
+                    base.merged_blocks = [0; 6];
                     base.sat_ready = [0; 6];
                     base.sat_ready_value = [0; 6];
                     base.sat_pending.clear();
@@ -1425,6 +1430,7 @@ impl Game {
         let from = match r.id {
             "sathunt" | "exotics" => crate::sats::ORDINALS_FROM,
             "bitmap" => crate::sats::BITMAP_FROM,
+            "auxnodes" => MERGED[0].start,
             "lnchannel" => 513_500,
             "anchors" => 667_000,
             "lnpayout" => 831_000,
@@ -1458,13 +1464,24 @@ impl Game {
         let h = self.core.height().max(self.era().height);
         crate::fees_data::mean_fee_sat(h) / 1e8
     }
-    /// Extra income from merged mining, as a fraction of your block rewards.
+    /// Whether this mode distributes the chain's rewards (launch/research checked separately).
+    pub fn merged_available(&self, id: &str) -> bool {
+        match self.pool() {
+            Some(p) => {
+                let name = pool_names(self.era().id)[self.pool_node_of(p) - 1];
+                pool_merged_chains(name).contains(&id)
+            }
+            // Managed nodes include an automatic watchdog: no separate repair loop.
+            None => self.has("auxnodes"),
+        }
+    }
+    /// Expected auxiliary value as a fraction of BTC-equivalent mining work.
     pub fn merged_bonus(&mut self) -> f64 {
         if self.kind() != Kind::Main || !self.has("merged") {
             return 0.0;
         }
         let h = self.core.height();
-        MERGED.iter().map(|m| merged_rate(m, h)).sum()
+        MERGED.iter().filter(|m| self.merged_available(m.id)).map(|m| merged_rate(m, h)).sum()
     }
     pub fn autodump(&self) -> bool {
         !self.s.autodump_off && self.autodump_owned()
@@ -1506,7 +1523,7 @@ impl Game {
             }
         });
         self.s.wallet += paid;
-        // The merged-mined coins of those same blocks can now be sold.
+        // Auxiliary rewards use the same simplified maturity clock in this game.
         let mut merged = 0.0;
         self.s.immature_merged.retain(|(at, v)| {
             if all || h >= at + COINBASE_MATURITY {
@@ -1519,16 +1536,6 @@ impl Game {
         self.merged_release(merged);
         self.mature_sats(all);
         paid
-    }
-    /// Merged-mined coins that came with `sat` of your own solo blocks: set
-    /// aside until those blocks mature.
-    fn merged_wait(&mut self, sat: f64) {
-        let bonus = self.merged_bonus();
-        if bonus > 0.0 && sat > 0.0 {
-            // Dated like the reward they came with (see `immature_add`).
-            let at = self.s.immature.last().map(|(h, _)| *h).unwrap_or_else(|| self.core.height());
-            self.s.immature_merged.push((at, sat * bonus));
-        }
     }
     pub fn immature_merged_total(&self) -> f64 {
         self.s.immature_merged.iter().map(|(_, v)| v).sum()
@@ -1741,7 +1748,11 @@ impl Game {
             return 0.0;
         }
         let h = self.core.height() + 1;
-        let extra = if self.autodump() { 1.0 + self.merged_bonus() } else { 1.0 };
+        let extra = if self.autodump() {
+            let reward = self.core.subsidy_sat(h) as f64 + self.fee_btc_now() * 1e8;
+            let keep = self.pool().map(|p| 1.0 - self.pool_fee(p)).unwrap_or(1.0);
+            self.my_rate() / (self.core.difficulty() * sim::TWO_32) * reward * self.merged_bonus() * keep
+        } else { 0.0 };
         let per_block = match self.pool() {
             Some(p) => self.pool_per_block(p),
             None => {
@@ -1749,7 +1760,7 @@ impl Game {
                 self.share() * (1.0 - self.stale_p()) * reward
             }
         };
-        per_block * extra / self.block_interval() * f64::from(self.speed())
+        (per_block / self.block_interval() + extra) * f64::from(self.speed())
     }
     /// Real seconds until `price` is affordable (None if it already is or never).
     pub fn eta_afford(&mut self, price: u64) -> Option<f64> {
@@ -2812,7 +2823,12 @@ impl Game {
                     if main {
                         self.pool_work(chunk, !quiet);
                     }
+                    let rate = self.core.param(sim::P_PLAYER_HS);
                     self.core.advance(chunk);
+                    if main {
+                        // Date offline auxiliary batches at the end: never mature early.
+                        self.merged_work(chunk, rate);
+                    }
                     left -= chunk;
                     self.consume_events(now, quiet, &mut sum);
                     if main {
@@ -2963,10 +2979,6 @@ impl Game {
                 self.s.total_fees += d_fee;
                 self.s.total_earned += d_earn;
                 self.immature_add(d_earn, now);
-                // Mined solo, the coins of the other chains come out of
-                // your own block too: they wait their 100 blocks like the
-                // reward. (A pool pays you both at once from its funds.)
-                self.merged_wait(d_earn as f64);
             }
             self.s.era_earned = earned;
             self.mature(false);

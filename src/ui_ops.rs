@@ -478,7 +478,8 @@ pub fn pool_page(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         // Each way of being paid is one of the network's pool nodes: the
         // one that will publish your blocks, with the name it has this era.
         let named = 14.0;
-        let ch = 112.0 + named + lines.len() as f32 * 14.5 + if noted { 16.0 } else { 0.0 };
+        let merged = wrap(&pool_merged_label(pool_name, en), 54);
+        let ch = 118.0 + named + (lines.len() + merged.len()) as f32 * 14.5 + if noted { 16.0 } else { 0.0 };
         s.card(X, y, WW, ch, if here { CYAN } else { EDGE });
         s.text_w(X + 14.0, y + 24.0, 14.0, 1, TEXT, &format!("{pool_name} · {}", o.method), WW - 150.0);
         let fee = g.pool_fee_with(p, Some(o.fee));
@@ -490,10 +491,15 @@ pub fn pool_page(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
             s.text(X + 14.0, yy, 10.5, 0, SOFT, l);
             yy += 14.5;
         }
+        for l in &merged {
+            s.text(X + 14.0, yy, 10.5, 0, PURPLE, l);
+            yy += 14.5;
+        }
+        yy += 6.0;
         let v = g.pool_per_block_at(p, o.fee);
         let rel = if solo > 0.0 { v / solo - 1.0 } else { 0.0 };
         let part = g.pool_part(p);
-        s.text_w(X + 14.0, yy + 8.0, 10.0, 2, if rel >= 0.0 { GREEN } else { "#E0A070" }, &format!("{}{} % {} · {} {}", if rel >= 0.0 { "+" } else { "−" }, num1(rel.abs() * 100.0, en), if en { "VS SOLO" } else { "FRENTE A SOLITARIO" }, if en { "YOU WOULD BE" } else { "SERÍAS EL" }, pct_label(part, en)), WW - 28.0);
+        s.text_w(X + 14.0, yy + 8.0, 10.0, 2, if rel >= 0.0 { GREEN } else { "#E0A070" }, &format!("{}{} % {} · {} {}", if rel >= 0.0 { "+" } else { "−" }, num1(rel.abs() * 100.0, en), if en { "BTC VS SOLO" } else { "BTC FRENTE A SOLITARIO" }, if en { "YOU WOULD BE" } else { "SERÍAS EL" }, pct_label(part, en)), WW - 28.0);
         if p.scheme == Scheme::Tides {
             let own = g.own_templates(p);
             let note = if own {
