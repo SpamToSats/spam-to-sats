@@ -35,7 +35,21 @@ fn ready(g: &mut Game) {
 #[test]
 fn opens_with_the_prologue_and_a_clear_first_goal() {
     let mut g = fresh("start", "es");
-    // By default the chapter does not open with its film: the card offers it.
+    assert!(g.p.autofilm);
+    assert_eq!(hash_atlas::startup(&mut g, T), "vo:play:postage");
+    assert_eq!(g.page, Page::Cinema);
+    ui::render(&mut g, 845.0, T, -1);
+    let (x, y) = hit(&g, "cine:try");
+    assert_eq!(ui::press(&mut g, x, y, T), "vo:stop");
+    assert_eq!(g.page, Page::Mine);
+    g.page = Page::Settings;
+    g.scroll = 0.0;
+    ui::render(&mut g, 2400.0, T, -1);
+    let (x, y) = hit(&g, "autofilm");
+    ui::press(&mut g, x, y, T);
+    let mut g = Game::open(g.dir.to_str().unwrap(), "es", WASM, T).unwrap();
+    assert!(!g.p.autofilm, "the setting stays off after reopening");
+    // With autoplay off, the chapter card offers the film or immediate play.
     assert_eq!(hash_atlas::startup(&mut g, T), "");
     assert_eq!(g.page, Page::Mine);
     let out = ui::render(&mut g, 845.0, T, -1);

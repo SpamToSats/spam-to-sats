@@ -130,11 +130,10 @@ function settings(w) {
   assert.equal(w.started, true, 'the actual startup promise completed');
   for (let i = 0; i < 30; i++) w.step(33);
   const first = w.calls.text.slice();
-  if (!first.some(t => t.includes('1997'))) throw new Error('the first chapter card is not on screen: ' + first.slice(0, 20).join(' | '));
-  if (!first.includes('Jugar')) throw new Error('no "Jugar" button');
-  // Tap "Jugar" (wherever the game put it), then the hash button until a stamp is found.
-  w.calls.text.length = 0;
-  for (let y = 300; y < 800; y += 12) w.tap(290, y);
+  assert(first.includes('Saltar ›'), 'fresh campaigns start with a skippable film');
+  tapLabel(w, 'Saltar ›');
+  // The shared skip control enters the chapter immediately.
+  assert(w.calls.text.includes('HASH'), 'skipping the film opens the mailroom');
   for (let i = 0; i < 5; i++) w.step(33);
   w.calls.text.length = 0;
   for (let i = 0; i < 400; i++) { w.tap(195, 650); if (i % 5 === 0) w.step(33); }
@@ -194,7 +193,7 @@ function settings(w) {
     assert.equal(bad.g.document.body.children.at(-1).children[0].value, rejected, 'original campaign can be exported before boot');
   }
   // Legacy preferences and resized views use the same campaign and hit targets.
-  const responsiveStore = { 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true }) };
+  const responsiveStore = { 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true, autofilm: false }) };
   const responsive = await boot(responsiveStore, { lang: 'en' });
   assert.equal((responsive.ex.ha_flags() >>> 4) & 3, 0, 'old preferences default to automatic orientation');
   tapLabel(responsive, 'Play');
@@ -236,7 +235,7 @@ function settings(w) {
   const invalidOrientation = await boot({ 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', orientation: 255 }) }, { lang: 'en' });
   assert.equal((invalidOrientation.ex.ha_flags() >>> 4) & 3, 0, 'unknown saved orientation falls back to automatic');
   // The mandatory mail puzzle must never hide its correct (third) answer.
-  const replay = await boot({ 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true }) }, { lang: 'en' });
+  const replay = await boot({ 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true, autofilm: false }) }, { lang: 'en' });
   tapLabel(replay, 'Play');
   const freshCampaign = replay.export();
   // Exercise every top-level route and More page through the actual mouse/wheel bridge.

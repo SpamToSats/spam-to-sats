@@ -499,7 +499,7 @@ pub struct Prefs {
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: false }
+        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: true }
     }
 }
 
