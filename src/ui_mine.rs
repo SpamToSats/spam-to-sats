@@ -548,7 +548,7 @@ fn replay_puzzle(g: &mut Game, s: &mut Scene, sx: f32, sy: f32, sw: f32, sh: f32
     }
     let note = match g.replay_note {
         1 => if en { "If reused stamps pass, the spammer pays once and sends forever." } else { "Si pasan los sellos repetidos, el spammer paga una vez y envía siempre." },
-        2 => if en { "Fresh stamps that pass the test come from honest senders." } else { "Los sellos nuevos que pasan la prueba son de remitentes honrados." },
+        2 => if en { "Fresh valid stamps must still be accepted." } else { "Los sellos nuevos válidos sí deben aceptarse." },
         _ => if en { "Hint: check the work AND whether the stamp is new." } else { "Pista: comprueba el trabajo Y si el sello es nuevo." },
     };
     s.text_w(sx + sw / 2.0, (y + 10.0).min(bottom - 2.0), 10.5, 6, if g.replay_note > 0 { RED } else { SOFT }, note, w);
