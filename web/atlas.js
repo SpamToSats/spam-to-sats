@@ -138,16 +138,37 @@
     while (depth-- > 0) ctx.restore();
   }
 
-  // ---- Layout: 390 logical pixels wide, as tall as the window allows.
+  // One shared Rust layout: a phone column or two columns on a wide viewport.
+  var orientation = 0;
+  function syncOrientation(userAction) {
+    orientation = (ex.ha_flags() >> 4) & 3;
+    if (orientation > 2) orientation = 0;
+    layout();
+    var native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.orientation;
+    if (native) { native.postMessage(orientation); return; }
+    var screenOrientation = window.screen && window.screen.orientation;
+    if (!screenOrientation) return;
+    if (!orientation) { if (screenOrientation.unlock) screenOrientation.unlock(); return; }
+    if (!userAction || !screenOrientation.lock) return;
+    // Browsers may require fullscreen and can still refuse locking (notably Safari).
+    var lock = function () { return screenOrientation.lock(orientation === 2 ? 'landscape' : 'portrait'); };
+    try {
+      var full = !document.fullscreenElement && canvas.requestFullscreen ? canvas.requestFullscreen() : Promise.resolve();
+      Promise.resolve(full).then(lock).catch(function () {});
+    } catch (e) {}
+  }
   function layout() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     var w = window.innerWidth, h = window.innerHeight;
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    scale = Math.max(0.1, Math.min(w / W, h / 680));
+    var wide = orientation !== 1 && w >= 600 && w / h >= 1.2;
+    W = wide ? 800 : 390;
+    scale = Math.max(0.1, Math.min(w / W, h / (wide ? 430 : 680)));
     logicalH = Math.min(h / scale, 980);
     offX = (w - W * scale) / 2;
     offY = Math.max(0, (h - logicalH * scale) / 2);
+    down = null; dragging = false; sliding = false; flingV = 0;
   }
   window.addEventListener('resize', layout);
 
@@ -207,6 +228,7 @@
   }
   function act(e) {
     if (!e || e === 'ok') return;
+    if (e === 'settings') { syncOrientation(true); return; }
     if (VOL[e]) return sfx(e);
     if (e.indexOf('vo:') === 0) return voiceCmd(e.slice(3));
     if (e.indexOf('copy:') === 0) {
@@ -319,14 +341,14 @@
         flingV *= Math.exp(-dt / 340);
         if (Math.abs(flingV) < 0.03) flingV = 0;
       }
-      var n = ex.ha_frame(logicalH, Date.now(), voicePos());
+      var n = ex.ha_frame_viewport(W, logicalH, Date.now(), voicePos());
       play(ex.ha_out(), n);
     } else {
       ctx.fillStyle = '#ffb547'; ctx.textAlign = 'center';
       ctx.font = WEIGHT[4] + ' 44px ' + FONTS[4];
-      ctx.fillText('SPAM TO SATS', 195, logicalH * 0.42);
+      ctx.fillText('SPAM TO SATS', W / 2, logicalH * 0.42);
       ctx.fillStyle = '#9caac1'; ctx.font = '13px ' + FONTS[2];
-      ctx.fillText(error || '....'.slice(0, (Date.now() / 300 | 0) % 4 + 1), 195, logicalH * 0.42 + 34);
+      ctx.fillText(error || '....'.slice(0, (Date.now() / 300 | 0) % 4 + 1), W / 2, logicalH * 0.42 + 34);
     }
     ctx.restore();
   }
@@ -363,6 +385,7 @@
     ex.ha_free(lang[0], lang[1]);
     if (first.indexOf('error:') === 0) { error = first; return false; }
     ready = true;
+    syncOrientation(false);
     act(first);
     setInterval(function () { if (ready && !document.hidden) ex.ha_flush(Date.now()); }, 15000);
     return true;

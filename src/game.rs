@@ -482,6 +482,8 @@ pub struct Prefs {
     pub ambient: bool,
     /// Hide Android's status and navigation bars.
     pub fullscreen: bool,
+    /// 0 automatic, 1 portrait, 2 landscape; absent in older preferences.
+    pub orientation: u8,
     /// Developer tools unlocked (tap the version line seven times).
     pub dev: bool,
     /// A chapter's opening film starts by itself. Off: the chapter card
@@ -490,7 +492,7 @@ pub struct Prefs {
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, dev: false, autofilm: false }
+        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: false }
     }
 }
 
@@ -603,6 +605,9 @@ pub struct Game {
     pub feed: VecDeque<(String, i64, u8)>,
     pub reset_at: i64,
     pub max_scroll: f32,
+    /// Scroll a full-size modal on a short landscape screen. Not saved.
+    pub overlay_scroll: f32,
+    pub overlay_max_scroll: f32,
     /// Recent attempts for the on-screen log: (counter, hash, valid, manual).
     pub attempts: VecDeque<(u64, [u8; 32], bool, bool)>,
     /// Wallet value shown in the header (eases toward the real one).
@@ -739,6 +744,8 @@ impl Game {
             feed: VecDeque::new(),
             reset_at: 0,
             max_scroll: 0.0,
+            overlay_scroll: 0.0,
+            overlay_max_scroll: 0.0,
             attempts: VecDeque::new(),
             wallet_shown: 0.0,
             quiz_note: None,

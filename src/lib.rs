@@ -83,6 +83,11 @@ mod android {
         let out = with(|g| ui::render(g, h, now, vo)).unwrap_or_default();
         e.byte_array_from_slice(&out).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
     }
+    #[no_mangle]
+    pub extern "system" fn Java_dev_hashatlas_game_Native_frameViewport(e: JNIEnv, _: JClass, w: jfloat, h: jfloat, now: jlong, vo: jlong) -> jbyteArray {
+        let out = with(|g| ui::render_viewport(g, w, h, now, vo)).unwrap_or_default();
+        e.byte_array_from_slice(&out).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
+    }
     /// Room tone to play now: kind | volume % << 8 | rate % << 16 (0: silence).
     #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_ambience(_: JNIEnv, _: JClass) -> jint {
@@ -91,7 +96,7 @@ mod android {
     /// Bit flags for the bridge: 1 sound, 2 haptics, 4 keep the screen awake, 8 full screen.
     #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_flags(_: JNIEnv, _: JClass) -> jint {
-        with(|g| (!g.p.muted) as jint | ((g.p.haptics as jint) << 1) | ((g.p.awake as jint) << 2) | ((g.p.fullscreen as jint) << 3)).unwrap_or(3)
+        with(|g| (!g.p.muted) as jint | ((g.p.haptics as jint) << 1) | ((g.p.awake as jint) << 2) | ((g.p.fullscreen as jint) << 3) | ((if g.p.orientation <= 2 { g.p.orientation as jint } else { 0 }) << 4)).unwrap_or(3)
     }
     #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_down(e: JNIEnv, _: JClass, x: jfloat, y: jfloat, now: jlong) -> jstring {

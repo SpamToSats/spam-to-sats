@@ -688,6 +688,12 @@ pub fn press(g: &mut Game, id: &str, now: i64) -> String {
 }
 
 pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
+    render_viewport(g, s, W, h, now, vo_ms)
+}
+
+pub fn render_viewport(g: &mut Game, s: &mut Scene, w: f32, h: f32, now: i64, vo_ms: i64) {
+    let wide = w >= 780.0;
+    let right = if wide { w - W } else { 0.0 };
     let Some(f) = film(&g.cinema.id) else {
         g.page = Page::Mine;
         return;
@@ -712,19 +718,21 @@ pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
     let (size, step, chars, inset) = if wrap(sub, 40).len() > 4 { (12.5, 17.0, 48, 21.0) } else { (14.5, 21.0, 40, 26.0) };
     let sub_h = (inset + (wrap(sub, chars).len() - 1) as f32 * step + 13.0).max(104.0);
     // Frame.
-    s.rect(0.0, 0.0, W, h, 0.0, "#05070B");
+    s.rect(0.0, 0.0, w, h, 0.0, "#05070B");
     s.text(20.0, 34.0, 9.5, 2, AMBER, &format!("SPAM TO SATS · {}", if is_outro(f.id) { if en { "WHAT REALLY HAPPENED" } else { "LO QUE PASÓ DE VERDAD" } } else if en { "CINEMA" } else { "CINE" }));
     s.text_w(20.0, 60.0, 20.0, 1, TEXT, f.title, W - 40.0);
     let top = 76.0;
     // Long subtitles borrow space from the illustration, not the controls.
-    let sh = (h - 252.0 - sub_h).max(240.0);
+    let sh = if wide { (h - 100.0).max(240.0) } else { (h - 252.0 - sub_h).max(240.0) };
     s.rect(10.0, top, W - 20.0, sh, 10.0, "#0A0F18");
     s.stroke_rect(10.5, top + 0.5, W - 21.0, sh - 1.0, 10.0, 1.0, "#1D2A40");
     let reduced = g.p.reduced;
     draw_beat(s, line.beat, top, sh, local, p, now, reduced, idx as u32);
     crate::ui::scanlines(s, 10.0, top, W - 20.0, sh);
     // Subtitles.
-    let sy = top + sh + 14.0;
+    let first_hit = s.hits.len();
+    s.push(right, 0.0, 0.0, 1.0);
+    let sy = if wide { ((h - sub_h - 148.0) / 2.0).max(top) } else { top + sh + 14.0 };
     s.rect(10.0, sy, W - 20.0, sub_h, 10.0, "#0C1320");
     s.para_center(W / 2.0, sy + inset, size, step, chars, TEXT, sub);
     // Progress.
@@ -734,10 +742,12 @@ pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
     s.text(20.0, py + 20.0, 9.5, 2, DIM, &format!("{}/{} · {} / {}", idx + 1, f.lines.len(), clock(t.clamp(0, total)), clock(total)));
     if g.cinema.scrub.is_some() {
         // While the finger is down: where you are, large, over the scene.
+        s.push(-right, 0.0, 0.0, 1.0);
         s.rect(W / 2.0 - 86.0, top + sh / 2.0 - 30.0, 172.0, 60.0, 10.0, "#E605070B");
         s.stroke_rect(W / 2.0 - 85.5, top + sh / 2.0 - 29.5, 171.0, 59.0, 10.0, 1.0, AMBER);
         s.text(W / 2.0, top + sh / 2.0 + 4.0, 24.0, 9, AMBER, &format!("◀  {}  ▶", clock(t.clamp(0, total))));
         s.text(W / 2.0, top + sh / 2.0 + 22.0, 8.5, 4, SOFT, if en { "SLIDE TO MOVE" } else { "DESLIZA PARA MOVERTE" });
+        s.pop();
         s.dot(20.0 + (W - 40.0) * (t as f32 / total as f32).clamp(0.0, 1.0), py + 2.5, 6.0, AMBER);
     }
     s.text(W - 20.0, py + 20.0, 9.5, 7, DIM, if g.cinema.audio { if en { "AUDIO: ENGLISH" } else { "AUDIO: INGLÉS" } } else if en { "SUBTITLES ONLY" } else { "SOLO SUBTÍTULOS" });
@@ -773,6 +783,11 @@ pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
         s.button(20.0, by, (W - 48.0) / 2.0, 44.0, if paused { if en { "Resume" } else { "Continuar" } } else if en { "Pause" } else { "Pausa" }, "cine:pause", Btn::Plain);
         s.button(28.0 + (W - 48.0) / 2.0, by, (W - 48.0) / 2.0, 44.0, if en { "Skip ›" } else { "Saltar ›" }, "cine:try", Btn::Plain);
     }
+    s.pop();
+    for hit in &mut s.hits[first_hit..] {
+        hit.x += right;
+    }
+
 }
 
 // ---------------------------------------------------------------------------

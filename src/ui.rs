@@ -9,11 +9,26 @@ pub const HEADER_H: f32 = 58.0;
 pub const NAV_H: f32 = 64.0;
 
 pub fn render(g: &mut Game, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
+    render_viewport(g, W, h, now, vo_ms)
+}
+
+/// Compose the shared 390-unit panels; hosts only choose the viewport and scale.
+pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
     g.tick(now);
+    let wide = w >= 780.0;
+    let width = if wide { w } else { W };
+    let right = width - W;
     let mut s = Scene::new();
     crate::ambience::backdrop(g, &mut s, h, now);
+    if wide {
+        let mut backdrop = Scene::new();
+        crate::ambience::backdrop(g, &mut backdrop, h, now);
+        s.append_at(backdrop, right, 0.0, 1.0);
+    }
     if g.page == Page::Cinema {
-        crate::cinema::render(g, &mut s, h, now, vo_ms);
+        g.overlay_scroll = 0.0;
+        g.overlay_max_scroll = 0.0;
+        crate::cinema::render_viewport(g, &mut s, width, h, now, vo_ms);
         let (out, hits) = s.finish();
         g.hits = hits;
         return out;
@@ -26,6 +41,9 @@ pub fn render(g: &mut Game, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
     let body_bottom = h - NAV_H;
     let scrolling = g.page != Page::Mine;
     let first_hit = s.hits.len();
+    if wide && scrolling {
+        s.push(right, 0.0, 0.0, 1.0);
+    }
     // A page that has just come on screen rises into place.
     if g.page != g.page_seen {
         g.page_seen = g.page;
@@ -42,7 +60,11 @@ pub fn render(g: &mut Game, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
     }
     let end = match g.page {
         Page::Mine => {
-            crate::ui_mine::mine(g, &mut s, h, now);
+            if wide {
+                crate::ui_mine::mine_wide(g, &mut s, h, right, now);
+            } else {
+                crate::ui_mine::mine(g, &mut s, h, now);
+            }
             h
         }
         Page::Rigs => crate::ui_pages::rigs(g, &mut s, now),
@@ -93,47 +115,62 @@ pub fn render(g: &mut Game, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
         s.pop();
         s.rect(0.0, HEADER_H, W, body_bottom - HEADER_H, 0.0, &alpha("#05070B", 0.75 * (1.0 - arriving)));
     }
+    if wide && scrolling {
+        s.pop();
+        for hit in &mut s.hits[first_hit..] {
+            hit.x += right;
+        }
+        crate::ui_mine::overview(g, &mut s, h, now);
+    }
+    if wide {
+        s.rect(0.0, 0.0, width, HEADER_H, 0.0, "#0A1019");
+        s.line(0.0, HEADER_H, width, HEADER_H, 1.0, EDGE);
+        s.text(right + 14.0, 36.0, 18.0, 2, AMBER, "SPAM TO SATS");
+        s.line(W + (right - W) / 2.0, HEADER_H + 8.0, W + (right - W) / 2.0, body_bottom - 8.0, 1.0, EDGE);
+    }
     header(g, &mut s, now);
-    nav(g, &mut s, h, now);
+    nav(g, &mut s, width, h, now);
     crate::ambience::lights(g, &mut s, h, now);
     global_fx(g, &mut s, h, now);
     toast(g, &mut s, h, now);
     if shaking {
         s.pop();
     }
+    let mut modal = Scene::new();
+    let mh = if wide { h.max(680.0) } else { h };
     // Modal layers capture all input.
     if g.away.is_some() {
-        s.hits.clear();
-        away_modal(g, &mut s, h, now);
+        modal.hits.clear();
+        away_modal(g, &mut modal, mh, now);
     } else if !g.era_card_seen && g.page == Page::Mine {
-        s.hits.clear();
-        era_card(g, &mut s, h, now);
+        modal.hits.clear();
+        era_card(g, &mut modal, mh, now);
     }
     g.replay_done_cached = g.replay_done();
     if g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.replay_done_cached {
-        s.hits.clear();
-        replay_done_card(g, &mut s, h, now);
+        modal.hits.clear();
+        replay_done_card(g, &mut modal, mh, now);
     }
     if g.halving_card.is_some() && g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() {
-        s.hits.clear();
-        halving_card(g, &mut s, h, now);
+        modal.hits.clear();
+        halving_card(g, &mut modal, mh, now);
     }
     #[cfg(not(feature = "ios_app"))]
     if g.donate_open && !DONATION_BTC.is_empty() {
-        s.hits.clear();
-        donate_card(g, &mut s, h);
+        modal.hits.clear();
+        donate_card(g, &mut modal, mh);
     }
     if g.mature_open && g.kind() == Kind::Main && g.away.is_none() {
-        s.hits.clear();
-        mature_card(g, &mut s, h, now);
+        modal.hits.clear();
+        mature_card(g, &mut modal, mh, now);
     }
     if exploit_shown(g) {
-        s.hits.clear();
-        crate::ui_exploit::modal(g, &mut s, h, now);
+        modal.hits.clear();
+        crate::ui_exploit::modal(g, &mut modal, mh, now);
     }
     if g.away.is_none() && g.era_card_seen && g.page == Page::Mine && g.ms_current().is_some() {
-        s.hits.clear();
-        crate::ui_ms::modal(g, &mut s, h, now);
+        modal.hits.clear();
+        crate::ui_ms::modal(g, &mut modal, mh, now);
     }
     if block_shown(g, now) && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() {
         if g.block_viewed_at != 0 {
@@ -142,19 +179,46 @@ pub fn render(g: &mut Game, h: f32, now: i64, vo_ms: i64) -> Vec<u8> {
             g.s.blocks_viewed += 1;
             g.check_achievements(now);
         }
-        s.hits.clear();
-        block_modal(g, &mut s, h, now);
+        modal.hits.clear();
+        block_modal(g, &mut modal, mh, now);
     }
     if clock_shown(g) {
-        s.hits.clear();
-        clock_modal(g, &mut s, h, now);
+        modal.hits.clear();
+        clock_modal(g, &mut modal, mh, now);
     }
     if node_box_shown(g) {
-        s.hits.clear();
-        node_box(g, &mut s, h, now);
+        modal.hits.clear();
+        node_box(g, &mut modal, mh, now);
     }
-    if warp(g, &mut s, h, now) {
+    if warp(g, &mut modal, mh, now) {
+        modal.hits.clear();
+    }
+    if !modal.out.is_empty() {
         s.hits.clear();
+        if wide {
+            s.rect(0.0, 0.0, width, h, 0.0, "#B8000000");
+        }
+        g.overlay_max_scroll = (mh - h).max(0.0);
+        g.overlay_scroll = g.overlay_scroll.clamp(0.0, g.overlay_max_scroll);
+        let x = (width - W) / 2.0;
+        s.clip(x, 0.0, W, h);
+        s.append_at(modal, x, -g.overlay_scroll, 1.0);
+        s.pop();
+        s.hits.retain_mut(|hit| {
+            let bottom = (hit.y + hit.h).min(h);
+            hit.y = hit.y.max(0.0);
+            hit.h = bottom - hit.y;
+            hit.h > 0.0
+        });
+        if g.overlay_max_scroll > 0.0 {
+            let thumb = (h * h / mh).max(24.0);
+            let y = (h - thumb) * g.overlay_scroll / g.overlay_max_scroll;
+            s.rect(x + W - 4.0, 0.0, 3.0, h, 1.0, EDGE);
+            s.rect(x + W - 4.0, y, 3.0, thumb, 1.0, AMBER);
+        }
+    } else {
+        g.overlay_scroll = 0.0;
+        g.overlay_max_scroll = 0.0;
     }
     let (out, hits) = s.finish();
     g.hits = hits;
@@ -292,10 +356,10 @@ pub fn coach_tab(g: &mut Game) -> Option<Page> {
     doable.then_some(tab)
 }
 
-fn nav(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
+fn nav(g: &mut Game, s: &mut Scene, width: f32, h: f32, now: i64) {
     let y = h - NAV_H;
-    s.rect(0.0, y, W, NAV_H, 0.0, "#0A1019");
-    s.line(0.0, y, W, y, 1.0, EDGE);
+    s.rect(0.0, y, width, NAV_H, 0.0, "#0A1019");
+    s.line(0.0, y, width, y, 1.0, EDGE);
     let main = g.kind() == Kind::Main;
     let items: [(&str, Option<Icon>, String, Page); 7] = [
         ("tab:mine", None, g.t("Minar", "Mine"), Page::Mine),
@@ -306,7 +370,7 @@ fn nav(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
         ("tab:achievements", Some(Icon::Trophy), g.t("Logros", "Awards"), Page::Achievements),
         ("tab:more", Some(Icon::Menu), g.t("Más", "More"), Page::More),
     ];
-    let wslot = W / items.len() as f32;
+    let wslot = width / items.len() as f32;
     let research_ready = crate::ui_pages::research_ready(g);
     let affordable = main && crate::ui_pages::something_affordable(g);
     // Where does the current goal want the player to go?
@@ -693,7 +757,15 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
     g.tick(now);
     let Some(hit) = g.hits.iter().rev().find(|b| b.has(x, y)).cloned() else { return String::new() };
     let id = hit.id.as_str();
+    if g.overlay_max_scroll > 0.0 {
+        g.overlay_scroll = 0.0;
+    }
     match id {
+        "orientation" => {
+            g.p.orientation = (g.p.orientation + 1) % 3;
+            g.save_prefs();
+            "settings".into()
+        }
         "hash" => {
             let r = g.tap(x, y, now);
             if now - g.last_saved > 4000 {
@@ -1341,6 +1413,9 @@ pub fn exploit_shown(g: &Game) -> bool {
 
 /// A sideways slide: scrubs a film, or moves along the workshop chain.
 pub fn slide(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
+    if g.overlay_max_scroll > 0.0 {
+        return String::new();
+    }
     match g.page {
         Page::Cinema => crate::cinema::scrub(g, dx, done, now),
         Page::Mine if g.away.is_none() && g.era_card_seen => {
@@ -1361,12 +1436,14 @@ pub fn slide(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
     }
 }
 pub fn drag(g: &mut Game, dy: f32) {
-    if g.page != Page::Mine && g.page != Page::Cinema {
+    if g.overlay_max_scroll > 0.0 {
+        g.overlay_scroll = (g.overlay_scroll - dy).clamp(0.0, g.overlay_max_scroll);
+    } else if g.page != Page::Mine && g.page != Page::Cinema {
         g.scroll = (g.scroll - dy).clamp(0.0, g.max_scroll);
     }
 }
 pub fn immediate(g: &Game) -> bool {
-    g.halving_card.is_none() && !g.mature_open && !g.donate_open && !(g.s.visiting && g.replay_done_cached) && !exploit_shown(g) && !g.clock_open && !node_box_shown(g) && g.block_info.is_none() && g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() && !g.fx.iter().any(|f| matches!(f.kind, FxKind::Warp { .. }))
+    g.overlay_max_scroll == 0.0 && g.halving_card.is_none() && !g.mature_open && !g.donate_open && !(g.s.visiting && g.replay_done_cached) && !exploit_shown(g) && !g.clock_open && !node_box_shown(g) && g.block_info.is_none() && g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() && !g.fx.iter().any(|f| matches!(f.kind, FxKind::Warp { .. }))
 }
 
 /// A touched block shows its details after a moment, so that a finger that

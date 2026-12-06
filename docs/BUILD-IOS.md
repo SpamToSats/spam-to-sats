@@ -17,7 +17,7 @@ The iOS build enables the Rust feature `ios_app`, which excludes the donation ad
 1. In Xcode: **File → New → Project → iOS → App**. Interface: *Storyboard* (or SwiftUI, it does not matter), language: Swift. Name it `SpamToSats`. Set the display name to `Spam to Sats`.
 2. Drag the `web` folder from `out/ios/web/` into the project navigator. Choose **Create folder references** (the folder icon turns blue), keep its name **web** and its folder structure, and tick the app target. If the project already bundles the ordinary `out/web/`, replace that reference with this iOS folder.
 3. Replace the generated view controller with [`ios/HashAtlas/GameViewController.swift`](../ios/HashAtlas/GameViewController.swift) and make it the root view controller (in `SceneDelegate`, or set the storyboard's initial controller class to `GameViewController`).
-4. In the target's **General** tab: lock the orientation to Portrait, and set *Status Bar Style* to hidden if you want the full screen.
+4. In the target's **General** tab, enable **Portrait**, **Landscape Left** and **Landscape Right** for iPhone and iPad. Keep the same orientations in `UISupportedInterfaceOrientations` / `UISupportedInterfaceOrientations~ipad` if you edit `Info.plist` directly. The game's Settings menu selects Automatic, Portrait or Landscape; do not force a portrait-only mask in an app or scene delegate. Set *Status Bar Style* to hidden if you want the full screen.
 5. Configure signing and the iOS deployment target, then build and test in the simulator and on a device. The steps above have not been verified in Xcode.
 
 ## Why a custom URL scheme
@@ -28,7 +28,7 @@ The web loader uses `fetch()` for the WebAssembly module. The controller registe
 
 - **Sound.** `atlas.js` creates its audio context on the first tap. The narration files are Ogg Vorbis; test playback on the minimum iOS version you intend to support. If that format is unsupported, convert `vo/*.ogg` to `.m4a` (`ffmpeg -i x.ogg -c:a aac x.m4a`) and change the extension in `atlas.js` (`voiceCmd`).
 - **Saves.** The controller uses the default web data store. Verify that `localStorage` on the custom `atlas://` origin survives termination and relaunch, and check export/import file handling. Do not use a non-persistent `WKWebsiteDataStore` for a campaign.
-- **Safe areas.** The page uses `viewport-fit=cover` and the controller fills `view.bounds` without safe-area constraints. Test notches, the home indicator and all controls; adjust the controller or layout if they overlap.
+- **Orientation and safe areas.** The web view is constrained to the safe area so notches and the home indicator stay outside the controls. Test Automatic, Portrait and Landscape on both iPhone and iPad, including rotation during a film and after restoring a save. iOS 16+ uses the public scene geometry API; on older systems you may need to turn the device after selecting a mode. iPad multitasking and system orientation restrictions can limit rotation. This native behavior still needs simulator/device verification.
 - **Back gesture.** There is no hardware back button; the game's own on-screen controls are enough, but you may want to map a swipe from the edge to `ha_back` (see how `Escape` is handled in `atlas.js`).
 
 ## Alternative: no app at all

@@ -28,7 +28,7 @@ Public releases use the full campaign, the original narration and both interface
 
 ## How it is built
 
-One Rust library holds the entire game and produces a binary display list for every frame. Each platform only paints that list and passes touches in.
+One Rust library holds the entire game and produces a binary display list for every frame. Each platform only paints that list and passes touches in. Phones use one column; wide screens arrange the same panels in two columns. Settings → Orientation selects Auto, Portrait or Landscape. Android and the iOS wrapper request native rotation; browsers may require turning the device manually.
 
 | Layer | Where | What it does |
 |---|---|---|

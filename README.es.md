@@ -24,6 +24,8 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 
 Las versiones publicadas incluyen la campaña completa, la narración original y ambos idiomas de interfaz. Las versiones ultracomprimidas para inscripciones, las de solo inglés y las comparaciones de Opus son experimentos, no descargas publicadas. No se ha inscrito nada.
 
+La interfaz comparte los mismos paneles en todas las plataformas: una columna en móvil y dos en pantallas anchas. **Ajustes → Orientación** permite elegir Automática, Vertical u Horizontal. Android y el adaptador de iOS solicitan el giro al sistema; en la web puede ser necesario girar el dispositivo manualmente.
+
 ## Donaciones
 
 Spam to Sats es gratis y lo seguirá siendo. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección Bitcoin de donaciones del autor:

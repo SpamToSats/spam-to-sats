@@ -69,6 +69,10 @@ pub extern "C" fn ha_frame(h: f32, now: f64, vo: f64) -> usize {
     out(with(|g| ui::render(g, h, now as i64, vo as i64)).unwrap_or_default())
 }
 #[no_mangle]
+pub extern "C" fn ha_frame_viewport(w: f32, h: f32, now: f64, vo: f64) -> usize {
+    out(with(|g| ui::render_viewport(g, w, h, now as i64, vo as i64)).unwrap_or_default())
+}
+#[no_mangle]
 pub extern "C" fn ha_down(x: f32, y: f32, now: f64) -> usize {
     out(with(|g| ui::press(g, x, y, now as i64)).unwrap_or_default().into_bytes())
 }
@@ -141,5 +145,5 @@ pub extern "C" fn ha_ambience() -> i32 {
 /// 1 sound, 2 haptics, 4 keep the screen awake, 8 full screen.
 #[no_mangle]
 pub extern "C" fn ha_flags() -> i32 {
-    with(|g| (!g.p.muted) as i32 | ((g.p.haptics as i32) << 1) | ((g.p.awake as i32) << 2) | ((g.p.fullscreen as i32) << 3)).unwrap_or(3)
+    with(|g| (!g.p.muted) as i32 | ((g.p.haptics as i32) << 1) | ((g.p.awake as i32) << 2) | ((g.p.fullscreen as i32) << 3) | ((if g.p.orientation <= 2 { g.p.orientation as i32 } else { 0 }) << 4)).unwrap_or(3)
 }

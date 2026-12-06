@@ -879,6 +879,18 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     let mut y = title(s, "CONFIG", if en { "Settings" } else { "Ajustes" });
     s.button(X, y, WW, 46.0, if en { "Language: English  ›  Español" } else { "Idioma: Español  ›  English" }, "language", Btn::Plain);
     y += 54.0;
+    let orientation = match g.p.orientation {
+        1 => if en { "Orientation: Portrait" } else { "Orientación: Vertical" },
+        2 => if en { "Orientation: Landscape" } else { "Orientación: Horizontal" },
+        _ => if en { "Orientation: Auto" } else { "Orientación: Automática" },
+    };
+    s.button(X, y, WW, 46.0, orientation, "orientation", Btn::Plain);
+    y += 54.0;
+    if cfg!(target_arch = "wasm32") && !cfg!(feature = "ios_app") {
+        y = s.para(X + 2.0, y, 10.5, 15.0, 58, 3, DIM,
+            if en { "On browsers that cannot lock orientation, turn your device to use landscape." }
+            else { "Si el navegador no permite fijar la orientación, gira el dispositivo para jugar en horizontal." }) + 8.0;
+    }
     let (yes, no) = if en { ("ON", "OFF") } else { ("SÍ", "NO") };
     let v = |b: bool| if b { yes } else { no };
     y = toggle_row(s, y, if en { "Sound effects" } else { "Efectos de sonido" }, v(!g.p.muted), !g.p.muted, "audio");

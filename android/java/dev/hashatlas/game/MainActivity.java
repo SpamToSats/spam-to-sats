@@ -3,6 +3,7 @@ package dev.hashatlas.game;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
 import android.media.AudioAttributes;
@@ -45,6 +46,7 @@ public final class MainActivity extends Activity {
     private float roomVol;
     private long roomAt;
     private boolean fullscreen = true;
+    private int orientation = -1;
     private boolean ready, busy, paused, soundOn = true, haptics = true;
     private long pausedAt;
     private String errorText, pendingEvent;
@@ -109,6 +111,14 @@ public final class MainActivity extends Activity {
         if (!soundOn) stopVoice();
         fullscreen = (f & 8) != 0;
         applyFullscreen();
+        int wantedOrientation = (f >> 4) & 3;
+        if (wantedOrientation != orientation) {
+            orientation = wantedOrientation;
+            setRequestedOrientation(orientation == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    : orientation == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_USER);
+            if (view != null) view.layoutViewport();
+        }
     }
     /** Hide or show Android's bars; a swipe from the edge brings them back for a moment. */
     private void applyFullscreen() {
@@ -391,7 +401,7 @@ public final class MainActivity extends Activity {
         private final RectF r = new RectF();
         private final Path path = new Path();
         private Canvas c;
-        private float scale = 1, offX, offY, logicalH = 800;
+        private float scale = 1, offX, offY, logicalW = 390, logicalH = 800;
         private final SparseArray<float[]> pointers = new SparseArray<>();
         private boolean dragging, sliding;
         private float lastY, lastX;
@@ -519,11 +529,23 @@ public final class MainActivity extends Activity {
             }
         }
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-            float maxW = Math.min(w, 520 * getResources().getDisplayMetrics().density);
-            scale = Math.max(0.1f, Math.min(maxW / 390f, h / 680f));
+            layoutViewport();
+        }
+        private void layoutViewport() {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float density = getResources().getDisplayMetrics().density;
+            boolean wide = orientation != 1 && w / density >= 600f && w >= h * 1.2f;
+            logicalW = wide ? 800f : 390f;
+            float maxW = wide ? w : Math.min(w, 520f * density);
+            scale = Math.max(0.1f, Math.min(maxW / logicalW, h / (wide ? 430f : 680f)));
             logicalH = Math.min(h / scale, 980f);
-            offX = (w - 390f * scale) / 2f;
+            offX = (w - logicalW * scale) / 2f;
             offY = (h - logicalH * scale) / 2f;
+            pointers.clear();
+            dragging = sliding = false;
+            flingV = 0;
+            invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -532,25 +554,25 @@ public final class MainActivity extends Activity {
             int base = c.save();
             c.translate(offX, offY);
             c.scale(scale, scale);
-            c.clipRect(0, 0, 390, logicalH);
+            c.clipRect(0, 0, logicalW, logicalH);
             long now = System.currentTimeMillis();
             p.setShader(null);
             roomTone(now);
             if (ready && !busy) {
                 try {
-                    if (DrawList.play(Native.frame(logicalH, now, voicePos()), this) < 0)
+                    if (DrawList.play(Native.frameViewport(logicalW, logicalH, now, voicePos()), this) < 0)
                         android.util.Log.w("SpamToSats", "malformed frame");
                 } catch (Throwable t) { android.util.Log.e("SpamToSats", "frame", t); }
             } else {
                 p.setStyle(Paint.Style.FILL); p.setColor(0xffffb547);
                 p.setTypeface(fonts[4]); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(44);
-                c.drawText("SPAM TO SATS", 195, logicalH * 0.42f, p);
+                c.drawText("SPAM TO SATS", logicalW / 2f, logicalH * 0.42f, p);
                 p.setTextSize(13); p.setColor(0xff9caac1); p.setTypeface(fonts[2]);
                 boolean es = "es".equals(Locale.getDefault().getLanguage());
                 String msg = errorText != null ? (es ? "Error al iniciar: " : "Startup error: ") + errorText
                         : (es ? "Calculando el tiempo transcurrido…" : "Settling time away…");
-                c.drawText(msg, 195, logicalH * 0.42f + 34, p);
-                c.drawText("....".substring(0, (int) ((now / 300) % 4)), 195, logicalH * 0.42f + 58, p);
+                c.drawText(msg, logicalW / 2f, logicalH * 0.42f + 34, p);
+                c.drawText("....".substring(0, (int) ((now / 300) % 4)), logicalW / 2f, logicalH * 0.42f + 58, p);
             }
             c.restoreToCount(base);
             // 60 fps while mining, 30 fps on menus and films: plenty, and kinder to the battery.

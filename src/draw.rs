@@ -158,6 +158,20 @@ impl Scene {
     pub fn finish(self) -> (Vec<u8>, Vec<Hit>) {
         (self.out, self.hits)
     }
+    /// Place an existing panel without separating its painted controls from their hit areas.
+    pub fn append_at(&mut self, child: Scene, x: f32, y: f32, scale: f32) {
+        self.push(x, y, 0.0, scale);
+        self.out.extend(child.out);
+        self.pop();
+        self.hits.extend(child.hits.into_iter().map(|mut hit| {
+            hit.x = x + hit.x * scale;
+            hit.y = y + hit.y * scale;
+            hit.w *= scale;
+            hit.h *= scale;
+            hit
+        }));
+    }
+
     fn f(&mut self, v: f32) {
         let v = if v.is_finite() { v } else { 0.0 };
         self.out.extend_from_slice(&v.to_le_bytes());

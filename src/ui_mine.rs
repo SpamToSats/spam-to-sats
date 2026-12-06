@@ -11,6 +11,56 @@ pub fn mine(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
     let r = if h < 760.0 { 64.0 } else { 78.0 };
     let cy = h - NAV_H - r - 30.0;
     let cx = W / 2.0;
+    let top = goal_and_notices(g, s, now);
+    let bar_top = top;
+    let top = if g.kind() == Kind::Main { top + if g.anything_down() { 62.0 } else { 32.0 } } else { top };
+    let asking = g.kind() == Kind::Mail && g.has("stamper") && !g.s.replay_done;
+    // The question needs its answers, not the hash deck. In portrait it uses that space.
+    let bottom = if asking { h - NAV_H - 12.0 } else { cy - r - 30.0 };
+    if !asking {
+        s.hit(0.0, top, W, h - NAV_H - top, "hash");
+    }
+    machine(g, s, top, bottom, now);
+    crate::ui_ops::status_bar(g, s, bar_top, now);
+    if !asking {
+        deck(g, s, cx, cy, r, now);
+    }
+    local_fx(g, s, now);
+}
+
+/// The same goal and hash controls beside the same era monitor on wide screens.
+pub fn mine_wide(g: &mut Game, s: &mut Scene, h: f32, right: f32, now: i64) {
+    let top = goal_and_notices(g, s, now);
+    let r = ((h - NAV_H - top - 40.0) / 2.0).clamp(40.0, if h < 520.0 { 54.0 } else { 78.0 });
+    let cy = h - NAV_H - r - 20.0;
+    s.hit(0.0, top, W, (h - NAV_H - top).max(0.0), "hash");
+    deck(g, s, W / 2.0, cy, r, now);
+    let mut monitor = Scene::new();
+    let bar_top = HEADER_H + 8.0;
+    let top = bar_top + if g.kind() == Kind::Main { if g.anything_down() { 62.0 } else { 32.0 } } else { 0.0 };
+    let bottom = h - NAV_H - 12.0;
+    let asking = g.kind() == Kind::Mail && g.has("stamper") && !g.s.replay_done;
+    if !asking {
+        monitor.hit(0.0, top, W, bottom - top, "hash");
+    }
+    machine(g, &mut monitor, top, bottom, now);
+    crate::ui_ops::status_bar(g, &mut monitor, bar_top, now);
+    s.append_at(monitor, right, 0.0, 1.0);
+    local_fx(g, s, now);
+}
+
+/// Keep the campaign context visible while browsing the shared pages.
+pub fn overview(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
+    let y = goal_card(g, s, now) + 22.0;
+    s.panel(10.0, y, W - 20.0, 94.0);
+    s.text(24.0, y + 24.0, 10.0, 2, SOFT, if g.en() { "CAMPAIGN" } else { "CAMPAÑA" });
+    s.text_w(24.0, y + 50.0, 18.0, 1, TEXT, g.era().title.get(g.en()), W - 48.0);
+    s.text(24.0, y + 73.0, 11.0, 2, CYAN, &format!("{} / {}", g.s.era + 1, ERAS.len()));
+    s.button(10.0, (h - NAV_H - 60.0).max(y + 110.0), W - 20.0, 44.0,
+        if g.en() { "Return to mining" } else { "Volver a minar" }, "tab:mine", Btn::Hot);
+}
+
+fn goal_and_notices(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     let mut top = goal_card(g, s, now) + 8.0;
     if g.s.visiting {
         // Replaying a lab: the campaign waits, frozen, one tap away.
@@ -35,14 +85,10 @@ pub fn mine(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
         s.button(W - 38.0, top + 4.0, 24.0, 22.0, "×", &format!("filmskip:{}", f.id), Btn::Plain);
         top += 36.0;
     }
-    let bar_top = top;
-    let top = if g.kind() == Kind::Main { top + if g.anything_down() { 62.0 } else { 32.0 } } else { top };
-    let bottom = cy - r - 30.0;
-    // A tap almost anywhere is a hash attempt. Buttons drawn later take
-    // priority, and the replay question keeps its panel free of stray taps.
-    let asking = g.kind() == Kind::Mail && g.has("stamper") && !g.s.replay_done;
-    let area_top = if asking { bottom } else { top };
-    s.hit(0.0, area_top, W, h - NAV_H - area_top, "hash");
+    top
+}
+
+fn machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
     match g.kind() {
         Kind::Mail => mail_machine(g, s, top, bottom, now),
         Kind::Chain => chain_machine(g, s, top, bottom, now),
@@ -50,9 +96,6 @@ pub fn mine(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
         Kind::Tempo => crate::ui_workshop::tempo_machine(g, s, top, bottom, now),
         Kind::Lab | Kind::Main => race_machine(g, s, top, bottom, now),
     }
-    crate::ui_ops::status_bar(g, s, bar_top, now);
-    deck(g, s, cx, cy, r, now);
-    local_fx(g, s, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -132,13 +175,13 @@ fn goal_card(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
                     (if en { "Tap to continue the story." } else { "Toca para seguir la historia." }).to_string(),
                 ),
                 None if done => (
-                    (if en { "ATLAS COMPLETE" } else { "ATLAS COMPLETADO" }).to_string(),
+                    (if en { "CAMPAIGN COMPLETE" } else { "CAMPAÑA COMPLETADA" }).to_string(),
                     (if en { "You mined through Bitcoin's history" } else { "Has minado toda la historia de Bitcoin" }).to_string(),
                     (if en { "Tap to see your statistics. You can keep mining." } else { "Toca para ver tus estadísticas. Puedes seguir minando." }).to_string(),
                 ),
                 None => (
                     (if en { "FINAL ERA COMPLETE" } else { "ÚLTIMA ERA COMPLETADA" }).to_string(),
-                    (if en { "Finish the Atlas" } else { "Termina el Atlas" }).to_string(),
+                    (if en { "Finish the campaign" } else { "Termina la campaña" }).to_string(),
                     (if en { "Tap to close the campaign." } else { "Toca para cerrar la campaña." }).to_string(),
                 ),
             };
@@ -479,27 +522,26 @@ fn replay_puzzle(g: &mut Game, s: &mut Scene, sx: f32, sy: f32, sw: f32, sh: f32
     let x = sx + 12.0;
     let w = sw - 24.0;
     let bottom = sy + sh - 8.0;
-    let mut y = sy + 22.0;
-    s.rect(x, y - 12.0, w, 62.0, 6.0, "#0B1320");
+    let compact = sh < 310.0;
+    let line_step = if compact { 14.0 } else { 19.0 };
+    let mut y = sy + if compact { 15.0 } else { 22.0 };
+    s.rect(x, y - 12.0, w, if compact { 48.0 } else { 62.0 }, 6.0, "#0B1320");
     s.text_w(x + 8.0, y + 2.0, 9.5, 2, SOFT, "X-Hashcash: 1:4:970328:bob@cypherpunks.net::9c1:41", w - 16.0);
-    y += 19.0;
+    y += line_step;
     s.icon(Icon::Check, x + 14.0, y - 3.0, 10.0, GREEN);
     s.text_w(x + 26.0, y, 10.5, 2, GREEN, if en { "hash starts with 0: the work is real" } else { "el hash empieza por 0: el trabajo es real" }, w - 34.0);
-    y += 18.0;
+    y += line_step;
     s.icon(Icon::Info, x + 14.0, y - 3.0, 11.0, RED);
     s.text_w(x + 26.0, y, 10.5, 2, RED, if en { "this exact stamp arrived 3 minutes ago" } else { "este mismo sello ya llegó hace 3 minutos" }, w - 34.0);
-    y += 30.0;
-    y = s.para(x, y, 13.5, 18.5, 44, 3, TEXT, if en { "A spammer copies one valid stamp onto thousands of emails. What should the mailbox do?" } else { "Un spammer copia un sello válido en miles de correos. ¿Qué debe hacer el buzón?" }) + 2.0;
-    let bh = if bottom - y < 170.0 { 34.0 } else { 42.0 };
+    y += if compact { 24.0 } else { 30.0 };
+    y = s.para(x, y, if compact { 11.5 } else { 13.5 }, if compact { 15.0 } else { 18.5 }, if compact { 54 } else { 44 }, 3, TEXT, if en { "A spammer copies one valid stamp onto thousands of emails. What should the mailbox do?" } else { "Un spammer copia un sello válido en miles de correos. ¿Qué debe hacer el buzón?" }) + 2.0;
+    let bh = ((bottom - y - 30.0) / 3.0).min(42.0);
     let opts = [
         (if en { "Accept it: the hash is valid" } else { "Aceptarlo: el hash es válido" }, 0),
         (if en { "Reject every stamp" } else { "Rechazar todos los sellos" }, 1),
         (if en { "Reject stamps already used" } else { "Rechazar los sellos ya usados" }, 2),
     ];
     for (label, c) in opts {
-        if y + bh > bottom - 18.0 {
-            break;
-        }
         let wrong = g.replay_note == c + 1;
         s.button(x, y, w, bh, label, &format!("replay:{c}"), if wrong { Btn::Danger } else { Btn::Plain });
         y += bh + 7.0;
@@ -652,19 +694,20 @@ fn chain_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
     s.rect(px, y + 86.0, pw, 30.0, 6.0, "#0B121E");
     s.rect(px, y + 86.0, 3.0, 30.0, 1.5, coach_col);
     s.para(px + 10.0, y + 98.0, 9.5, 12.0, 60, 2, coach_col, &coach);
-    let py = y + 122.0;
-    let ph = 152.0;
+    let compact = sh < 305.0;
+    let py = y + if compact { 116.0 } else { 122.0 };
+    let ph = if compact { 140.0 } else { 152.0 };
     s.rect(px, py, pw, ph, 6.0, "#15110A");
     s.stroke_rect(px + 0.5, py + 0.5, pw - 1.0, ph - 1.0, 6.0, 1.0, "#5A4420");
     let parts: Vec<&str> = prefix.split('|').collect();
-    let mut yy = py + 19.0;
+    let mut yy = py + if compact { 16.0 } else { 19.0 };
     s.text(px + 10.0, yy, 9.5, 2, AMBER, &format!("{} #{}", if en { "MINING BLOCK" } else { "MINANDO EL BLOQUE" }, idx + 1));
     s.text(px + pw - 10.0, yy, 8.5, 7, DIM, if en { "HEADER + TRANSACTIONS" } else { "CABECERA + TRANSACCIONES" });
-    yy += 17.0;
+    yy += if compact { 14.0 } else { 17.0 };
     let field = |s: &mut Scene, yy: &mut f32, label: &str, value: &str, col: &str| {
         s.text(px + 10.0, *yy, 9.5, 2, DIM, label);
         s.text_w(px + 104.0, *yy, 10.0, 2, col, value, pw - 114.0);
-        *yy += 14.5;
+        *yy += if compact { 12.5 } else { 14.5 };
     };
     let prev_of = if idx == 0 { (if en { "  ← genesis" } else { "  ← génesis" }).to_string() } else if en { format!("  ← hash of #{idx}") } else { format!("  ← hash del #{idx}") };
     let payment = block_payment(&data);

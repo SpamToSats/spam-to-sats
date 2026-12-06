@@ -13,15 +13,47 @@ if (!files.length) { console.error('usage: node run.js <wasm> [chunk...]'); proc
 
 function makeWorld(store, options = {}) {
   const calls = { text: [], labels: [], alerts: [], ops: 0, frames: 0 };
-  const ctx = new Proxy({ measureText: t => ({ width: t.length * 6 }), createLinearGradient: () => ({ addColorStop() {} }) }, {
+  // Real canvas transforms matter: a tap in a resized or translated pane must
+  // reach the same control the player sees, including on a high-DPI screen.
+  let matrix = [1, 0, 0, 1, 0, 0], clipBounds = null, pathRect = null;
+  const stack = [];
+  const transform = (a, b, c, d, e, f) => {
+    const [aa, bb, cc, dd, ee, ff] = matrix;
+    matrix = [aa*a + cc*b, bb*a + dd*b, aa*c + cc*d, bb*c + dd*d, aa*e + cc*f + ee, bb*e + dd*f + ff];
+  };
+  const ctx = new Proxy({
+    measureText: t => ({ width: t.length * 6 }), createLinearGradient: () => ({ addColorStop() {} }),
+    setTransform: (...m) => { matrix = m; },
+    save: () => stack.push({ matrix: matrix.slice(), clipBounds }),
+    restore: () => { const state = stack.pop(); if (state) ({ matrix, clipBounds } = state); },
+    beginPath: () => { pathRect = null; },
+    rect: (x, y, width, height) => {
+      const [a, b, c, d, e, f] = matrix;
+      pathRect = [a*x + c*y + e, b*x + d*y + f, a*(x + width) + c*(y + height) + e, b*(x + width) + d*(y + height) + f];
+    },
+    clip: () => {
+      if (pathRect) clipBounds = clipBounds ? [Math.max(clipBounds[0], pathRect[0]), Math.max(clipBounds[1], pathRect[1]), Math.min(clipBounds[2], pathRect[2]), Math.min(clipBounds[3], pathRect[3])] : pathRect;
+    },
+    translate: (x, y) => transform(1, 0, 0, 1, x, y),
+    scale: (x, y) => transform(x, 0, 0, y, 0, 0),
+    rotate: angle => transform(Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0),
+  }, {
     get(t, k) {
       if (k in t) return t[k];
-      if (k === 'fillText') return (s, x, y) => { calls.text.push(s); calls.labels.push({ s, x, y }); calls.ops++; };
+      if (k === 'fillText') return (s, x, y) => {
+        const [a, b, c, d, e, f] = matrix;
+        const ratio = Math.min(g.devicePixelRatio || 1, 3);
+        calls.text.push(s);
+        const px = a*x + c*y + e, py = b*x + d*y + f;
+        const visible = !clipBounds || (px >= clipBounds[0] && px <= clipBounds[2] && py >= clipBounds[1] && py <= clipBounds[3]);
+        calls.labels.push({ s, x: px / ratio, y: py / ratio, visible });
+        calls.ops++;
+      };
       return () => { calls.ops++; };
     },
     set(t, k, v) { t[k] = v; return true; },
   });
-  const handlers = {};
+  const handlers = {}, windowHandlers = {};
   const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0, addEventListener: (n, f) => { handlers[n] = f; }, setPointerCapture() {} };
   let raf = null, now = 1_800_000_000_000, ex = null;
   function element(tag) {
@@ -46,8 +78,12 @@ function makeWorld(store, options = {}) {
     fetch: async u => { if (options.loadDelay) await new Promise(r => setTimeout(r, options.loadDelay)); const b = fs.readFileSync(u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; },
     Date: { now: () => now },
   };
-  g.window = Object.assign(g, { innerWidth: 390, innerHeight: 844, devicePixelRatio: 1, addEventListener() {}, alert: t => calls.alerts.push(t), ATLAS: { wasm: files, lang: 'es', textsave: true } });
+  g.window = Object.assign(g, { innerWidth: options.width || 390, innerHeight: options.height || 844, devicePixelRatio: options.dpr || 1, addEventListener: (n, f) => { windowHandlers[n] = f; }, alert: t => calls.alerts.push(t), ATLAS: { wasm: files, lang: options.lang || 'es', textsave: true } });
   return { g, calls, handlers, options, get ex() { return ex; },
+    resize: (width, height, dpr = g.devicePixelRatio) => {
+      Object.assign(g, { innerWidth: width, innerHeight: height, devicePixelRatio: dpr });
+      windowHandlers.resize();
+    },
     step: (ms) => { now += ms; const f = raf; raf = null; if (f) { calls.frames++; f(); } },
     tap: (x, y) => { handlers.pointerdown({ clientX: x, clientY: y, pointerId: 1, preventDefault() {} }); handlers.pointerup({ clientX: x, clientY: y, pointerId: 1 }); },
     export: () => { const n = ex.ha_export(now); return JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.ha_out(), n))); },
@@ -68,14 +104,23 @@ async function boot(store, options) {
 function screen(w) { w.calls.text.length = 0; w.calls.labels.length = 0; w.step(250); w.step(250); }
 function tapLabel(w, text) {
   screen(w);
-  const label = w.calls.labels.find(p => p.s === text);
-  assert(label, 'control not found: ' + text);
+  const matches = p => typeof text === 'string' ? p.s === text : text.test(p.s);
+  let label;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    label = w.calls.labels.find(p => matches(p) && p.visible && p.y > 0 && p.y < w.g.innerHeight);
+    if (label) break;
+    const hidden = w.calls.labels.find(matches);
+    const direction = hidden && hidden.y < w.g.innerHeight / 2 ? -1 : 1;
+    w.handlers.wheel({ deltaY: direction * w.g.innerHeight / 3, preventDefault() {} }); screen(w);
+  }
+  assert(label, 'visible control not found: ' + text);
   w.tap(label.x + 2, label.y - 5); screen(w);
 }
 function settings(w) {
   screen(w);
-  if (w.calls.text.includes('Jugar')) tapLabel(w, 'Jugar');
-  tapLabel(w, 'Más'); tapLabel(w, 'Ajustes');
+  const en = w.g.ATLAS.lang === 'en';
+  if (w.calls.text.includes(en ? 'Play' : 'Jugar')) tapLabel(w, en ? 'Play' : 'Jugar');
+  tapLabel(w, en ? 'More' : 'Más'); tapLabel(w, en ? 'Settings' : 'Ajustes');
 }
 (async () => {
   const store = {};
@@ -146,6 +191,100 @@ function settings(w) {
     alert.children[0].click();
     assert.equal(bad.g.document.body.children.at(-1).children[0].value, rejected, 'original campaign can be exported before boot');
   }
+  // Legacy preferences and resized views use the same campaign and hit targets.
+  const responsiveStore = { 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true }) };
+  const responsive = await boot(responsiveStore, { lang: 'en' });
+  assert.equal((responsive.ex.ha_flags() >>> 4) & 3, 0, 'old preferences default to automatic orientation');
+  tapLabel(responsive, 'Play');
+  for (const [width, height, dpr] of [[390, 844, 1], [1280, 720, 1], [1024, 768, 2], [844, 390, 3], [768, 1024, 2], [390, 844, 1]]) {
+    responsive.resize(width, height, dpr);
+    screen(responsive);
+    const beforeTap = responsive.export().manual_hashes;
+    const hash = responsive.calls.labels.find(p => p.s === 'HASH');
+    assert(hash && hash.x > 0 && hash.x < width && hash.y > 0 && hash.y < height, 'hash control visible at ' + width + '×' + height);
+    if (width >= 600 && width / height >= 1.2) {
+      const monitor = responsive.calls.labels.find(p => p.s.includes('MAILROOM.EXE'));
+      assert(hash.x < width / 2 && monitor && monitor.x > width / 2, 'wide view uses both columns at ' + width + '×' + height);
+    }
+    tapLabel(responsive, 'HASH');
+    assert.equal(responsive.export().manual_hashes, beforeTap + 1, 'visible hash control receives exactly one tap after resize');
+    assert(!responsive.g.ATLAS.bad, 'resized display list is read completely');
+  }
+  responsive.resize(1280, 720);
+  settings(responsive);
+  // A pending menu tap must not be replayed at stale coordinates after rotation.
+  const oldOrientation = responsive.calls.labels.find(p => p.s === 'Orientation: Auto');
+  assert(oldOrientation, 'orientation is exposed in the shared settings menu');
+  responsive.handlers.pointerdown({ clientX: oldOrientation.x, clientY: oldOrientation.y - 5, pointerId: 7, preventDefault() {} });
+  responsive.resize(1024, 768);
+  responsive.handlers.pointerup({ clientX: oldOrientation.x, clientY: oldOrientation.y - 5, pointerId: 7 });
+  assert.equal((responsive.ex.ha_flags() >>> 4) & 3, 0, 'resize cancels a pending menu tap');
+  tapLabel(responsive, 'Orientation: Auto');
+  assert.equal((responsive.ex.ha_flags() >>> 4) & 3, 1, 'portrait selected');
+  const portraitLabel = responsive.calls.labels.find(p => p.s === 'Orientation: Portrait');
+  assert(portraitLabel && Math.abs(portraitLabel.x - 512) < 4, 'portrait preference keeps the page centered on a wide screen');
+  tapLabel(responsive, 'Orientation: Portrait');
+  assert.equal((responsive.ex.ha_flags() >>> 4) & 3, 2, 'landscape selected');
+  assert.equal(JSON.parse(responsiveStore['hashatlas:prefs.json']).orientation, 2, 'orientation is durably saved');
+  const reloaded = await boot(responsiveStore, { lang: 'en', width: 1024, height: 768 });
+  assert.equal((reloaded.ex.ha_flags() >>> 4) & 3, 2, 'orientation survives a reload');
+  settings(reloaded);
+  tapLabel(reloaded, 'Orientation: Landscape');
+  assert.equal((reloaded.ex.ha_flags() >>> 4) & 3, 0, 'orientation cycles back to automatic');
+  const invalidOrientation = await boot({ 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', orientation: 255 }) }, { lang: 'en' });
+  assert.equal((invalidOrientation.ex.ha_flags() >>> 4) & 3, 0, 'unknown saved orientation falls back to automatic');
+  // The mandatory mail puzzle must never hide its correct (third) answer.
+  const replay = await boot({ 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true }) }, { lang: 'en' });
+  tapLabel(replay, 'Play');
+  const freshCampaign = replay.export();
+  // Exercise every top-level route and More page through the actual mouse/wheel bridge.
+  for (const [width, height] of [[390, 680], [844, 390]]) {
+    replay.resize(width, height);
+    for (const [tab, marker] of [['Rigs', 'WORKSHOP'], ['Research', 'NOTEBOOK'], ['Network', 'TELEMETRY'], ['Encyclopedia', 'ENCYCLOPEDIA · OPTIONAL'], ['Awards', 'FIELD JOURNAL']]) {
+      tapLabel(replay, tab);
+      assert(replay.calls.text.includes(marker), 'navigation opens ' + tab);
+    }
+    for (const page of ['Goals', 'Glossary', 'Library', 'Questions', 'Voices', 'Cinema', 'Timeline', 'Statistics', 'Sources', '51% attack', 'Settings', 'Donate']) {
+      tapLabel(replay, 'More'); tapLabel(replay, page);
+      assert(page === 'Donate' ? replay.calls.text.includes('Thank the author') : !replay.calls.text.includes('ARCHIVE'), 'More opens ' + page);
+      for (const deltaY of [height, -height]) { replay.handlers.wheel({ deltaY, preventDefault() {} }); screen(replay); }
+      assert(!replay.g.ATLAS.bad && replay.calls.labels.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), 'valid frame after scrolling ' + page);
+      if (page === 'Donate') tapLabel(replay, 'Close');
+    }
+  }
+  console.log('ok: all top-level and More pages at portrait and landscape sizes');
+  for (const [width, height] of [[390, 680], [844, 390]]) {
+    replay.resize(width, height);
+    assert.equal(replay.import(freshCampaign), 1);
+    // Checkpoint questions are scrollable; their third answer must remain reachable too.
+    tapLabel(replay, 'More'); tapLabel(replay, 'Goals');
+    for (const [answer, correct] of [
+      ['Because it encrypts the email', false],
+      ['Because the recipient pays for it', false],
+      [/^Because it is costly to make/, true],
+    ]) {
+      tapLabel(replay, answer);
+      assert.equal(replay.export().quiz.length > 0, correct, 'checkpoint answer can be selected after scrolling');
+    }
+  }
+  console.log('ok: all three checkpoint answers remain reachable after scrolling');
+  const answers = ['Accept it: the hash is valid', 'Reject every stamp', 'Reject stamps already used'];
+  for (const [width, height] of [[390, 680], [844, 390]]) {
+    replay.resize(width, height);
+    assert.equal(replay.import({ ...freshCampaign, mail_easy: 2, emails_total: 2 }), 1, 'seed completed email goal through the save importer');
+    tapLabel(replay, 'Research'); tapLabel(replay, 'Study (free)');
+    assert(replay.export().research.includes('stamper'), 'buy the stamper through its real button');
+    tapLabel(replay, 'Mine');
+    const labels = answers.map(answer => replay.calls.labels.find(p => p.s === answer && p.visible));
+    assert(labels.every(Boolean), 'all three mail answers visible at ' + width + '×' + height);
+    assert(labels[1].y - labels[0].y > 18 && labels[2].y - labels[1].y > 18, 'mail answers do not overlap');
+    for (let choice = 0; choice < answers.length; choice++) {
+      tapLabel(replay, answers[choice]);
+      assert.equal(replay.export().replay_done, choice === 2, 'mail answer ' + choice + ' reaches its intended handler');
+    }
+  }
+  console.log('ok: all mail/quiz answers, small-height scroll navigation and all top-level/More pages');
+  console.log('ok: portrait, desktop, tablet, landscape phone, high-DPI input, resize cancellation and saved orientation');
   console.log('ok: frames painted', w.calls.frames, '· canvas calls per frame ≈', Math.round(w.calls.ops / Math.max(1, w.calls.frames)), '· stored keys', keys.join(', '), '· bytes stored', before);
   console.log('ok: async startup, web settings, quota rollback, recovery and rejected-save preservation');
 })().catch(e => { console.error('FAILED:', e.message); process.exit(1); });

@@ -34,7 +34,7 @@ Enable brotli or gzip for `.wasm` on your server. To publish on GitHub Pages, pu
 
 ### Vercel
 
-The public game is at [spam-to-sats.vercel.app](https://spam-to-sats.vercel.app). The first deployment was built directly from a pinned public Git commit. Automatic deployment on Git pushes is not connected; publishing an update requires a new deployment, or connecting the GitHub integration to the organization.
+The public game is at [spam-to-sats.vercel.app](https://spam-to-sats.vercel.app). Vercel is connected to `SpamToSats/spam-to-sats`: pushes to `main` build and publish the normal game automatically. The GitHub app is limited to this repository.
 
 Import the repository with the **Other** framework preset and the repository root as the root directory. The checked-in `vercel.json` runs `bash web/vercel-build.sh` and serves `out/web/`. The build script installs Rust 1.99.1 with the WebAssembly target if necessary, then builds the normal bilingual version with the original audio. No environment variables or backend are required.
 
@@ -48,11 +48,11 @@ window.ATLAS = {
   fonts: 'fonts/',             // omit to use the device's own fonts
   media: 'media/',             // omit for no sound effects
   vo:    'vo/',                // omit and the films run on subtitles alone
-  lang:  'es'                  // omit to follow the browser's language
+  lang:  'en'                  // force English; omit to follow browser language
 };
 ```
 
-Leaving out `fonts`, `media` and `vo` gives a build of two files plus the module, which is what the inscription uses.
+Leaving out `fonts`, `media` and `vo` gives a build of two files plus the module, which can be used for inscription experiments.
 
 ## Experimental one-language builds
 
@@ -67,7 +67,7 @@ These reduce the compiled language content, but some unused strings from the oth
 
 The campaign is kept in `localStorage` under `hashatlas:campaign.json`. Settings → Export downloads it as a file; Import reads one back. If the browser refuses writes (for example, when storage is full or inside a sandboxed frame), a visible warning offers export as text. Imports are rejected without replacing the current campaign until storage works again. Export the session before closing a page that cannot save.
 
-The web settings show only supported controls. Ambient room tone, vibration, keeping the screen awake and full screen are currently available through the native host.
+The shared Settings menu includes Auto, Portrait and Landscape. Wide screens use two columns; selecting Portrait keeps the single-column layout. Browser orientation locks require browser support and may request fullscreen. If locking is unavailable, turn the device manually. Ambient room tone, vibration and keeping the screen awake are native-host controls.
 
 ## How it works
 
@@ -79,4 +79,4 @@ The web settings show only supported controls. Ambient room tone, vibration, kee
 node web/test/run.js out/web/hash_atlas.wasm
 ```
 
-boots the module under Node with a stand-in canvas, plays the first minute, checks that every display list is read to its last byte and that a second boot resumes the saved campaign. It also checks delayed startup, web settings, failed-save rollback, recovery and preservation of rejected saves. It checks the logic, not the pixels: look at the real thing in a browser before publishing.
+boots the module under Node with a stand-in canvas, plays the first minute, checks that every display list is read to its last byte and that a second boot resumes the saved campaign. It also checks delayed startup, failed-save rollback, recovery, all navigation pages, every mail/checkpoint answer, saved orientation, high-DPI coordinates and resizing during a gesture. It checks the logic, not the pixels: look at the real thing in a browser before publishing.

@@ -48,21 +48,51 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
+private final class OrientationHandler: NSObject, WKScriptMessageHandler {
+    weak var controller: GameViewController?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "atlas",
+              let mode = message.body as? Int, (0...2).contains(mode) else { return }
+        controller?.setOrientation(mode)
+    }
+}
+
 final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var web: WKWebView!
+    private var orientation = 0
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    override var shouldAutorotate: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        orientation == 1 ? .portrait : orientation == 2 ? .landscape : .allButUpsideDown
+    }
+
+    fileprivate func setOrientation(_ mode: Int) {
+        guard orientation != mode else { return }
+        orientation = mode
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: supportedInterfaceOrientations)) { error in
+                NSLog("Spam to Sats orientation: %@", error.localizedDescription)
+            }
+        } else {
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         let config = WKWebViewConfiguration()
+        let orientationHandler = OrientationHandler()
+        orientationHandler.controller = self
+        config.userContentController.add(orientationHandler, name: "orientation")
         config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "atlas")
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         web = WKWebView(frame: view.bounds, configuration: config)
-        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.translatesAutoresizingMaskIntoConstraints = false
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.04, alpha: 1)
         web.scrollView.isScrollEnabled = false
@@ -72,6 +102,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         web.uiDelegate = self
         view.backgroundColor = web.backgroundColor
         view.addSubview(web)
+        NSLayoutConstraint.activate([
+            web.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+        ])
         web.load(URLRequest(url: URL(string: "atlas://app/index.html")!))
     }
 

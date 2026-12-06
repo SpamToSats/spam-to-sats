@@ -63,20 +63,20 @@ fn every_film_keeps_subtitles_and_controls_inside_the_viewport() {
             g.cinema.audio = false;
             for (line, (start, _)) in film.lines.iter().zip(cinema::timings(film)) {
                 g.cinema.scrub = Some(start);
-                for h in [680.0, 844.0, 980.0] {
+                for (w, h) in [(390.0, 680.0), (390.0, 844.0), (390.0, 980.0), (800.0, 430.0), (800.0, 680.0)] {
                     let mut s = Scene::new();
-                    cinema::render(&mut g, &mut s, h, T, -1);
+                    cinema::render_viewport(&mut g, &mut s, w, h, T, -1);
                     check_subtitles(&s.out, if lang == "es" { line.es } else { line.en });
-                    assert!(s.hits.iter().all(|hit| hit.y >= 0.0 && hit.y + hit.h <= h), "{} controls at {h}", film.id);
+                    assert!(s.hits.iter().all(|hit| hit.y >= 0.0 && hit.y + hit.h <= h && hit.x >= 0.0 && hit.x + hit.w <= w), "{} controls at {h}", film.id);
                 }
             }
             // The finished state adds a second row of controls.
             g.cinema.scrub = None;
-            for h in [680.0, 844.0, 980.0] {
+            for (w, h) in [(390.0, 680.0), (390.0, 844.0), (390.0, 980.0), (800.0, 430.0), (800.0, 680.0)] {
                 let mut s = Scene::new();
-                cinema::render(&mut g, &mut s, h, T + cinema::total_ms(film) + 1, -1);
+                cinema::render_viewport(&mut g, &mut s, w, h, T + cinema::total_ms(film) + 1, -1);
                 assert!(s.hits.iter().any(|hit| hit.id == "cine:replay"));
-                assert!(s.hits.iter().all(|hit| hit.y >= 0.0 && hit.y + hit.h <= h), "{} finished controls at {h}", film.id);
+                assert!(s.hits.iter().all(|hit| hit.y >= 0.0 && hit.y + hit.h <= h && hit.x >= 0.0 && hit.x + hit.w <= w), "{} finished controls at {h}", film.id);
             }
         }
         let _ = std::fs::remove_dir_all(dir);
