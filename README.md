@@ -77,6 +77,6 @@ Commit both generated files, `src/donation_qr.rs` and `docs/donation-qr.png`, to
 - Fonts: Chakra Petch, IBM Plex Mono and VT323, under the SIL Open Font License (see `android/assets/fonts/`).
 - Narration: generated with [Piper](https://github.com/rhasspy/piper) (`tools/narrate.py`).
 - Historical figures come from the sources listed in each chapter's Sources page; block data from mempool.space.
-- Code licence: not chosen yet. Until the author adds a `LICENSE` file, all rights are reserved.
+- Project code: [MIT licence](LICENSE). Third-party code, fonts and other assets retain their respective licences and notices.
 
 This is a simulation for learning. Nothing in it is financial advice, and nothing in it mines, holds or moves real bitcoin.

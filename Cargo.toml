@@ -2,6 +2,7 @@
 name = "hash_atlas"
 version = "1.0.7"
 edition = "2021"
+license = "MIT"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

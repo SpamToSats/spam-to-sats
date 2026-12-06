@@ -28,6 +28,10 @@ Las versiones publicadas incluyen la campaña completa, la narración original y
 
 La interfaz comparte los mismos paneles en todas las plataformas: una columna en móvil y dos en pantallas anchas. **Ajustes → Orientación** permite elegir Automática, Vertical u Horizontal. Android y el adaptador de iOS solicitan el giro al sistema; en la web puede ser necesario girar el dispositivo manualmente.
 
+## Licencia
+
+El código del proyecto se publica bajo la [licencia MIT](LICENSE). El código, las fuentes y otros recursos de terceros conservan sus respectivas licencias y avisos.
+
 ## Donaciones
 
 Spam to Sats es gratis y lo seguirá siendo. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección Bitcoin de donaciones del autor:

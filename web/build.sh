@@ -21,6 +21,8 @@ cargo build --profile web --target wasm32-unknown-unknown --lib ${ATLAS_FEATURES
 rm -rf "$out"; mkdir -p "$out/fonts" "$out/media" "$out/vo"
 cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/web/hash_atlas.wasm" "$out/"
 cp web/index.html web/atlas.js "$out/"
+cp android/res/drawable/icon.png "$out/favicon.png"
+cp LICENSE "$out/LICENSE.txt"
 cp android/assets/fonts/*.ttf android/assets/fonts/OFL-*.txt "$out/fonts/"
 cp android/assets/media/*.wav "$out/media/"
 cp android/assets/vo/*.ogg android/assets/vo/cues.json "$out/vo/"
