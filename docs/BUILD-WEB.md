@@ -34,6 +34,8 @@ Enable brotli or gzip for `.wasm` on your server. To publish on GitHub Pages, pu
 
 ### Vercel
 
+The public game is at [spam-to-sats.vercel.app](https://spam-to-sats.vercel.app). The first deployment was built directly from a pinned public Git commit. Automatic deployment on Git pushes is not connected; publishing an update requires a new deployment, or connecting the GitHub integration to the organization.
+
 Import the repository with the **Other** framework preset and the repository root as the root directory. The checked-in `vercel.json` runs `bash web/vercel-build.sh` and serves `out/web/`. The build script installs Rust 1.99.1 with the WebAssembly target if necessary, then builds the normal bilingual version with the original audio. No environment variables or backend are required.
 
 ## Options
