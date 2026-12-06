@@ -1,4 +1,4 @@
-//! Hash Atlas simulation core.
+//! Spam to Sats simulation core.
 //!
 //! This crate is compiled to `wasm32-unknown-unknown` and executed by the game
 //! through the `wasmi` interpreter. It owns the parts of the simulation that

@@ -1,6 +1,6 @@
 # Building for Android
 
-The result is a signed APK for arm64 devices running Android 8.0 (API 26) or later: `out/Hash-Atlas-<version>.apk`.
+The result is a signed APK for arm64 devices running Android 8.0 (API 26) or later: `out/Spam-to-Sats-<version>.apk`.
 
 There is no Gradle project. `build.sh` calls the tools directly: `cargo`, `javac`, `d8`, `aapt`, `zipalign`, `apksigner`. The complete build, JNI smoke test and APK signature verification have been run on **x86-64 Linux**. The script also accommodates an arm64 Linux host with matching native tools, such as Ubuntu under Termux/proot. The resulting APK has not been tested on a physical phone during this verification.
 
@@ -74,7 +74,7 @@ python3 tools/narrate.py --only <film id>     # needs Piper and a voice model, s
 ## Installing
 
 ```sh
-adb install -r out/Hash-Atlas-1.0.0.apk
+adb install -r out/Spam-to-Sats-1.0.0.apk
 ```
 
 or copy the file to the phone and open it (allow installing from that source).

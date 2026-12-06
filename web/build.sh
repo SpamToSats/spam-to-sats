@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Hash Atlas for a browser into out/web (a folder of static files).
+# Build Spam to Sats for a browser into out/web (a folder of static files).
 #
 # Needs: Rust with the wasm32-unknown-unknown target. Nothing else.
 #   rustup target add wasm32-unknown-unknown

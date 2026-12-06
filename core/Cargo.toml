@@ -2,7 +2,7 @@
 name = "atlas_core"
 version = "2.2.0"
 edition = "2021"
-description = "Hash Atlas simulation core: SHA-256 trials and a Poisson block process. Compiled to WebAssembly."
+description = "Spam to Sats simulation core: SHA-256 trials and a Poisson block process. Compiled to WebAssembly."
 
 [lib]
 crate-type = ["cdylib", "rlib"]

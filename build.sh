@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Hash Atlas as a signed APK (arm64-v8a). See docs/BUILD-ANDROID.md.
+# Build Spam to Sats as a signed APK (arm64-v8a). See docs/BUILD-ANDROID.md.
 #
 # Works on an aarch64 Linux host (for example Ubuntu in Termux/proot) without
 # the x86_64-only Android SDK binaries:
@@ -76,9 +76,9 @@ KEY="$KEYDIR/hash-atlas-2.jks"; PASS="$KEYDIR/password"
 if [[ ! -f "$KEY" ]]; then
   head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$PASS"; chmod 600 "$PASS"
   keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass:file "$PASS" -alias atlas2 \
-    -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Hash Atlas 2" >/dev/null 2>&1
+    -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Spam to Sats" >/dev/null 2>&1
 fi
-DST="$OUT/Hash-Atlas-$VERSION.apk"
+DST="$OUT/Spam-to-Sats-$VERSION.apk"
 java --enable-native-access=ALL-UNNAMED -jar "$APKSIGNER" sign --ks "$KEY" --ks-key-alias atlas2 --ks-pass "file:$PASS" --out "$DST" "$STAGE/aligned.apk"
 java --enable-native-access=ALL-UNNAMED -jar "$APKSIGNER" verify "$DST"
 rm -f "$DST.idsig"

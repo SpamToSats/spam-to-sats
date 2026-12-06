@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack Hash Atlas for a Bitcoin inscription.
+"""Pack Spam to Sats for a Bitcoin inscription.
 
 Builds the browser module, splits it into pieces that each fit a standard
 transaction once ord has compressed them (brotli, quality 11), and writes a
@@ -77,7 +77,7 @@ def squeeze_js(src: str) -> str:
 def page(config: str, js: str) -> str:
     return ("<!doctype html><html><head><meta charset=utf-8>"
             "<meta name=viewport content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
-            "<title>Hash Atlas</title>"
+            "<title>Spam to Sats</title>"
             "<style>html,body{margin:0;height:100%;background:#05070b;overflow:hidden}canvas{display:block;touch-action:none}</style>"
             "</head><body><canvas id=atlas></canvas><script>window.ATLAS=" + config + ";</script><script>\n" + js + "\n</script></body></html>\n")
 
@@ -147,7 +147,7 @@ def main():
         # ord's rule of thumb: content bytes / 4, plus the commit and reveal overhead of each inscription.
         return int((nbytes * 1.0058 / 4 + 300 * pieces) * rate)
     lines = [
-        f"Hash Atlas reduced inscription package ({a.features or 'both languages'})",
+        f"Spam to Sats reduced inscription package ({a.features or 'both languages'})",
         "WARNING: no custom fonts, sound effects or narration; use --complete to preserve them.",
         "",
         f"module (wasm), raw            {len(wasm):>9,} bytes",

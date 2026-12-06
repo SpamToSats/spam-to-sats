@@ -2165,7 +2165,7 @@ fn the_settings_page_shows_the_version_of_the_build() {
     assert!(include_str!("../android/AndroidManifest.xml").contains(&format!("versionName=\"{v}\"")));
     // No screen carries a version number typed by hand.
     for (name, src) in [("ui.rs", include_str!("../src/ui.rs")), ("ui_pages.rs", include_str!("../src/ui_pages.rs")), ("ui_mine.rs", include_str!("../src/ui_mine.rs")), ("ui_ops.rs", include_str!("../src/ui_ops.rs"))] {
-        let hand = src.match_indices("HASH ATLAS ").any(|(i, m)| src[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()));
+        let hand = src.match_indices("SPAM TO SATS ").any(|(i, m)| src[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()));
         assert!(!hand, "{name} has a hand-written version number");
     }
 }

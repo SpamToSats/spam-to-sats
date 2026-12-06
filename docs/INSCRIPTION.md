@@ -1,4 +1,4 @@
-# Hash Atlas as an inscription
+# Spam to Sats as an inscription
 
 The **complete game** includes both languages, its original fonts, effects and all 45 narration files. The older package deliberately omitted those assets; it was a smaller, silent edition and did **not** preserve the complete experience.
 

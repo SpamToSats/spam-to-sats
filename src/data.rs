@@ -1227,7 +1227,7 @@ pub static ACHIEVEMENTS: &[AchDef] = &[
     AchDef { id: "professor", title: l!("Matrícula de honor", "Top of the class"), text: l!("Acierta 18 preguntas de control.", "Answer 18 checkpoint questions correctly."), kind: Ach::Quiz(18) },
     AchDef { id: "bugfix", title: l!("53 bloques después", "53 blocks later"), text: l!("Repara la cadena tras el bug de los 184.000 millones.", "Repair the chain after the 184-billion bug."), kind: Ach::Era(7) },
     AchDef { id: "asic", title: l!("Era industrial", "Industrial age"), text: l!("Llega a la era ASIC (2013).", "Reach the ASIC era (2013)."), kind: Ach::Era(11) },
-    AchDef { id: "end", title: l!("Atlas completo", "Atlas complete"), text: l!("Termina la campaña.", "Finish the campaign."), kind: Ach::Era(usize::MAX) },
+    AchDef { id: "end", title: l!("Campaña completa", "Campaign complete"), text: l!("Termina la campaña.", "Finish the campaign."), kind: Ach::Era(usize::MAX) },
     AchDef { id: "teamwork", title: l!("Trabajo en equipo", "Teamwork"), text: l!("Cobra tu primer pago de un pool.", "Get your first payment from a pool."), kind: Ach::PoolPays(1) },
     AchDef { id: "oncall", title: l!("De guardia", "On call"), text: l!("Reinicia a mano 10 cosas caídas (nodo o mineros).", "Restart 10 things by hand (node or miners)."), kind: Ach::Restarts(10) },
     AchDef { id: "evangelist", title: l!("Boca a boca", "Word of mouth"), text: l!("Completa las 3 acciones de difusión de 2009. Una red que solo usas tú no sirve de nada.", "Complete the 3 ways of spreading the word in 2009. A network only you use is worth nothing."), kind: Ach::Popular(3) },

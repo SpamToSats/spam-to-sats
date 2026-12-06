@@ -1,4 +1,4 @@
-// Hash Atlas for iOS: the donation-free build (out/ios/web) inside a WKWebView.
+// Spam to Sats for iOS: the donation-free build (out/ios/web) inside a WKWebView.
 //
 // Not built or run by the author (no Mac at hand). See docs/BUILD-IOS.md.
 // Run bash ios/build.sh; add out/ios/web as a folder reference named "web".

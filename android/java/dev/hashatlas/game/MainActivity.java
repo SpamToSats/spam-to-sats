@@ -28,7 +28,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 /**
- * Android bridge for Hash Atlas. The Rust library owns all game state, layout
+ * Android bridge for Spam to Sats. The Rust library owns all game state, layout
  * and rules; this class draws its display list on a Canvas, routes touches
  * (multi-touch on the Mine screen), plays sounds for explicit player actions
  * only, and plays the English narration of the cinematics.
@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
                     view.postInvalidateOnAnimation();
                 });
             } catch (Throwable t) {
-                android.util.Log.e("HashAtlas", "boot", t);
+                android.util.Log.e("SpamToSats", "boot", t);
                 handler.post(() -> { errorText = String.valueOf(t.getMessage()); busy = false; view.invalidate(); });
             }
         }, "atlas-boot").start();
@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
             sReward = load("media/reward.wav"); sClick = load("media/click.wav");
             sDeny = load("media/deny.wav"); sEra = load("media/era.wav");
             sFan = load("media/room_fan.wav"); sAsic = load("media/room_asic.wav");
-        } catch (IOException e) { android.util.Log.w("HashAtlas", "sfx", e); }
+        } catch (IOException e) { android.util.Log.w("SpamToSats", "sfx", e); }
     }
     private int load(String name) throws IOException {
         try (AssetFileDescriptor fd = getAssets().openFd(name)) { return sfx.load(fd, 1); }
@@ -182,7 +182,7 @@ public final class MainActivity extends Activity {
         if (e.startsWith("vo:")) { voiceCommand(e.substring(3)); return; }
         if (e.startsWith("copy:")) {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Hash Atlas", e.substring(5)));
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Spam to Sats", e.substring(5)));
             Toast.makeText(this, tr("Copiado", "Copied"), Toast.LENGTH_SHORT).show();
             return;
         }
@@ -240,7 +240,7 @@ public final class MainActivity extends Activity {
                 p.setOnErrorListener((m, w, x) -> { if (voice == m) stopVoice(); return true; });
                 p.prepareAsync();
             } catch (Exception ex) {
-                android.util.Log.w("HashAtlas", "narration " + id, ex);
+                android.util.Log.w("SpamToSats", "narration " + id, ex);
                 stopVoice();
             }
         } else if (cmd.startsWith("seek:")) {
@@ -506,7 +506,7 @@ public final class MainActivity extends Activity {
             super(MainActivity.this);
             setFocusable(true);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-            setContentDescription("Hash Atlas");
+            setContentDescription("Spam to Sats");
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
             String[] names = {"body", "head", "mono", "monobold", "display"};
@@ -539,12 +539,12 @@ public final class MainActivity extends Activity {
             if (ready && !busy) {
                 try {
                     if (DrawList.play(Native.frame(logicalH, now, voicePos()), this) < 0)
-                        android.util.Log.w("HashAtlas", "malformed frame");
-                } catch (Throwable t) { android.util.Log.e("HashAtlas", "frame", t); }
+                        android.util.Log.w("SpamToSats", "malformed frame");
+                } catch (Throwable t) { android.util.Log.e("SpamToSats", "frame", t); }
             } else {
                 p.setStyle(Paint.Style.FILL); p.setColor(0xffffb547);
                 p.setTypeface(fonts[4]); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(44);
-                c.drawText("HASH ATLAS", 195, logicalH * 0.42f, p);
+                c.drawText("SPAM TO SATS", 195, logicalH * 0.42f, p);
                 p.setTextSize(13); p.setColor(0xff9caac1); p.setTypeface(fonts[2]);
                 boolean es = "es".equals(Locale.getDefault().getLanguage());
                 String msg = errorText != null ? (es ? "Error al iniciar: " : "Startup error: ") + errorText

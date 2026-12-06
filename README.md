@@ -1,6 +1,8 @@
-# Hash Atlas
+# Spam to Sats
 
-**An idle game that teaches Bitcoin mining by walking through its history, from Hashcash in 1997 to today.**
+**A playable history of Bitcoin, from anti-spam email stamps to proof of work, mining and consensus.**
+
+An incremental game with a technical campaign: learn why the protocol works by using its rules, from Hashcash in 1997 to the end of 2026.
 
 You start by stamping emails by hand, chain the stamps into blocks, break the chain by making your computer too fast, choose the ten-minute interval, and then mine the real timeline: the 2010 overflow bug, the first pools, Satoshi leaving, FPGAs and ASICs, four halvings, the 2013 fork, the block size war, Taproot, inscriptions and runes, and the end of 2026.
 
@@ -16,12 +18,13 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 
 | Platform | How |
 |---|---|
-| Android (arm64, Android 8+) | Build the APK: [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md) |
+| Android (arm64, Android 8+) | [Download the signed APK](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Build it yourself](docs/BUILD-ANDROID.md) |
 | Web / Linux, Windows and macOS browsers | Build static files: [docs/BUILD-WEB.md](docs/BUILD-WEB.md). Tested in Chrome. |
 | iOS | Experimental web-view wrapper without donations; prepare its resources with `bash ios/build.sh`. No Xcode project or verified iOS build yet: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
-| Bitcoin inscription package | Build the module chunks and loader: [docs/INSCRIPTION.md](docs/INSCRIPTION.md). Nothing has been inscribed. |
 
 For all commands, prerequisites and the status of each platform in Spanish, see [docs/BUILD.es.md](docs/BUILD.es.md). There is no native desktop application; `qa/desktop/` is a Linux JNI test and screenshot tool.
+
+Public releases use the full campaign, the original narration and both interface languages. Ultra-compressed, English-only inscription builds and Opus comparisons are experiments, not release downloads. Nothing has been inscribed.
 
 ## How it is built
 
@@ -48,7 +51,7 @@ bash web/build.sh && node web/test/run.js out/web/hash_atlas.wasm
 
 ## Donations
 
-Hash Atlas is free and will stay free. If it taught you something and you want to say thanks, this is the author's Bitcoin donation address:
+Spam to Sats is free and will stay free. If it taught you something and you want to say thanks, this is the author's Bitcoin donation address:
 
 ```
 bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv

@@ -1,6 +1,8 @@
-# Hash Atlas
+# Spam to Sats
 
-**Un juego idle que enseña la minería de Bitcoin recorriendo su historia, de Hashcash en 1997 a hoy.**
+**La historia de Bitcoin jugada desde dentro: del correo basura a la prueba de trabajo, la minería y el consenso.**
+
+Un juego incremental con una campaña técnica: aprende por qué funciona el protocolo usando sus reglas, desde Hashcash en 1997 hasta el final de 2026.
 
 Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cadena por hacer tu ordenador demasiado rápido, eliges los diez minutos, y después minas la historia real: el fallo del desbordamiento de 2010, los primeros pools, la marcha de Satoshi, las FPGA y los ASIC, cuatro halvings, la bifurcación de 2013, la guerra del tamaño del bloque, Taproot, las inscripciones y las runas, y el final de 2026.
 
@@ -14,16 +16,17 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 
 | Plataforma | Cómo |
 |---|---|
-| Android (arm64, Android 8 o superior) | Compilar la APK: [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md) |
+| Android (arm64, Android 8 o superior) | [Descargar la APK firmada](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Compilarla](docs/BUILD-ANDROID.md) |
 | Web / navegadores de Linux, Windows y macOS | Generar ficheros estáticos: [guía en español](docs/BUILD.es.md#web-y-ordenadores). Probado en Chrome. |
 | iOS | Adaptador web experimental sin donaciones; prepara sus recursos con `bash ios/build.sh`. Todavía sin proyecto Xcode ni compilación verificada: [guía en español](docs/BUILD.es.md#ios) |
-| Paquete para inscripciones Bitcoin | Generar los fragmentos y el cargador: [guía en español](docs/BUILD.es.md#paquete-para-inscripciones-bitcoin). No se ha inscrito nada. |
 
 **[Cómo compilar cada plataforma, en español](docs/BUILD.es.md):** requisitos, comandos, archivos generados y qué está probado. No hay una aplicación nativa de escritorio; `qa/desktop/` sirve para pruebas JNI y capturas en Linux. La arquitectura y los créditos están en el [README en inglés](README.md).
 
+Las versiones publicadas incluyen la campaña completa, la narración original y ambos idiomas de interfaz. Las versiones ultracomprimidas para inscripciones, las de solo inglés y las comparaciones de Opus son experimentos, no descargas publicadas. No se ha inscrito nada.
+
 ## Donaciones
 
-Hash Atlas es gratis y lo seguirá siendo. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección Bitcoin de donaciones del autor:
+Spam to Sats es gratis y lo seguirá siendo. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección Bitcoin de donaciones del autor:
 
 ```
 bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv

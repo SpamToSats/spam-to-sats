@@ -713,7 +713,7 @@ pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
     let sub_h = (inset + (wrap(sub, chars).len() - 1) as f32 * step + 13.0).max(104.0);
     // Frame.
     s.rect(0.0, 0.0, W, h, 0.0, "#05070B");
-    s.text(20.0, 34.0, 9.5, 2, AMBER, &format!("HASH ATLAS · {}", if is_outro(f.id) { if en { "WHAT REALLY HAPPENED" } else { "LO QUE PASÓ DE VERDAD" } } else if en { "CINEMA" } else { "CINE" }));
+    s.text(20.0, 34.0, 9.5, 2, AMBER, &format!("SPAM TO SATS · {}", if is_outro(f.id) { if en { "WHAT REALLY HAPPENED" } else { "LO QUE PASÓ DE VERDAD" } } else if en { "CINEMA" } else { "CINE" }));
     s.text_w(20.0, 60.0, 20.0, 1, TEXT, f.title, W - 40.0);
     let top = 76.0;
     // Long subtitles borrow space from the illustration, not the controls.
@@ -751,7 +751,7 @@ pub fn render(g: &mut Game, s: &mut Scene, h: f32, now: i64, vo_ms: i64) {
     } else if !g.cinema.travel {
         (if en { "Close" } else { "Cerrar" }).to_string()
     } else if last {
-        (if en { "Finish the Atlas" } else { "Terminar el Atlas" }).to_string()
+        (if en { "Finish the campaign" } else { "Terminar la campaña" }).to_string()
     } else if en {
         "Travel to the next era ›".to_string()
     } else {

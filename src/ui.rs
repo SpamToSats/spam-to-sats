@@ -749,7 +749,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             "click".into()
         }
         "notify_test" => {
-            let (title, text) = (g.t("Aviso de prueba", "Test alert"), g.t("Así te avisará Hash Atlas cuando algo se pare en tu granja.", "This is how Hash Atlas will tell you when something stops at your farm."));
+            let (title, text) = (g.t("Aviso de prueba", "Test alert"), g.t("Así te avisará Spam to Sats cuando algo se pare en tu granja.", "This is how Spam to Sats will tell you when something stops at your farm."));
             format!("notify:test:{title}\n{text}")
         }
         "blk:close" => {
@@ -1164,9 +1164,9 @@ pub fn back(g: &mut Game, now: i64) -> (bool, String) {
 fn donate_card(g: &mut Game, s: &mut Scene, h: f32) {
     let en = g.en();
     let text = if en {
-        "Hash Atlas is free, has no ads and its code is open. If it taught you something and you want to say thanks, this is the author's address. It changes nothing in the game."
+        "Spam to Sats is free, has no ads and its code is open. If it taught you something and you want to say thanks, this is the author's address. It changes nothing in the game."
     } else {
-        "Hash Atlas es gratis, no tiene anuncios y su código es abierto. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección del autor. No cambia nada en el juego."
+        "Spam to Sats es gratis, no tiene anuncios y su código es abierto. Si te ha enseñado algo y quieres dar las gracias, esta es la dirección del autor. No cambia nada en el juego."
     };
     let lines = wrap(text, 44);
     // The address in rows of 22 characters, so it can be read and checked.

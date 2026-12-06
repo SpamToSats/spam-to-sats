@@ -1,4 +1,4 @@
-# Compilar Hash Atlas por plataforma
+# Compilar Spam to Sats por plataforma
 
 Ejecuta los comandos desde la raíz del repositorio, donde está `Cargo.toml`. Usa una instalación de Rust con `cargo` y `rustup` disponibles. Los scripts leen `target/` y `core/target/`: conserva esas rutas predeterminadas de Cargo.
 
@@ -62,15 +62,15 @@ export ATLAS_KEYDIR="/ruta/privada/fuera-del-repositorio"
 bash build.sh
 ```
 
-El resultado es `out/Hash-Atlas-<version>.apk`; el nombre toma `versionName` de `android/AndroidManifest.xml`. Aumenta `versionCode` al distribuir una actualización. El script compila el núcleo, ejecuta pruebas, genera la biblioteca arm64, compila Java, crea el DEX, empaqueta y firma. No usa Gradle.
+El resultado es `out/Spam-to-Sats-<version>.apk`; el nombre toma `versionName` de `android/AndroidManifest.xml`. Aumenta `versionCode` al distribuir una actualización. El script compila el núcleo, ejecuta pruebas, genera la biblioteca arm64, compila Java, crea el DEX, empaqueta y firma. No usa Gradle.
 
 Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe contener **la misma clave original**: `hash-atlas-2.jks`, alias `atlas2`, y el archivo `password`. Si no encuentra la clave, el script genera una nueva y esa APK no podrá actualizar la instalación original. Las claves y contraseñas no se incluyen en Git ni en los entregables públicos.
 
 Comprobar e instalar la APK generada:
 
 ```sh
-java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Hash-Atlas-1.0.0.apk
-adb install -r out/Hash-Atlas-1.0.0.apk
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.0.apk
+adb install -r out/Spam-to-Sats-1.0.0.apk
 ```
 
 `adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.

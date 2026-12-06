@@ -14,7 +14,7 @@ The iOS build enables the Rust feature `ios_app`, which excludes the donation ad
 
 ## Steps
 
-1. In Xcode: **File → New → Project → iOS → App**. Interface: *Storyboard* (or SwiftUI, it does not matter), language: Swift. Name it `HashAtlas`.
+1. In Xcode: **File → New → Project → iOS → App**. Interface: *Storyboard* (or SwiftUI, it does not matter), language: Swift. Name it `SpamToSats`. Set the display name to `Spam to Sats`.
 2. Drag the `web` folder from `out/ios/web/` into the project navigator. Choose **Create folder references** (the folder icon turns blue), keep its name **web** and its folder structure, and tick the app target. If the project already bundles the ordinary `out/web/`, replace that reference with this iOS folder.
 3. Replace the generated view controller with [`ios/HashAtlas/GameViewController.swift`](../ios/HashAtlas/GameViewController.swift) and make it the root view controller (in `SceneDelegate`, or set the storyboard's initial controller class to `GameViewController`).
 4. In the target's **General** tab: lock the orientation to Portrait, and set *Status Bar Style* to hidden if you want the full screen.

@@ -715,7 +715,7 @@ pub fn more(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     }
     y += rows as f32 * 92.0 + 4.0;
     let days = (g.last_real - g.s.started_at) as f64 / 86_400_000.0;
-    s.text(X + 2.0, y + 14.0, 9.5, 2, DIM, &format!("{} {:.1} · HASH ATLAS {}", if en { "CAMPAIGN DAY" } else { "DÍA DE CAMPAÑA" }, days.max(0.0), app_version()));
+    s.text(X + 2.0, y + 14.0, 9.5, 2, DIM, &format!("{} {:.1} · SPAM TO SATS {}", if en { "CAMPAIGN DAY" } else { "DÍA DE CAMPAÑA" }, days.max(0.0), app_version()));
     y + 30.0
 }
 
@@ -754,7 +754,7 @@ pub fn goals(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         s.button(X, y + 2.0, WW, 48.0, if en { "Travel to the next era" } else { "Viajar a la siguiente era" }, "next_era", Btn::Go);
         y += 60.0;
     } else if current.is_none() && !g.s.done {
-        s.button(X, y + 2.0, WW, 48.0, if en { "Finish the Atlas" } else { "Terminar el Atlas" }, "next_era", Btn::Go);
+        s.button(X, y + 2.0, WW, 48.0, if en { "Finish the campaign" } else { "Terminar la campaña" }, "next_era", Btn::Go);
         y += 60.0;
     }
     // Checkpoint questions.
@@ -895,7 +895,7 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     y = toggle_row(s, y, if en { "Reduced motion" } else { "Movimiento reducido" }, v(g.p.reduced), g.p.reduced, "motion");
     y += 4.0;
     if cfg!(not(target_arch = "wasm32")) {
-        y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 9, DIM, if en { "With the game closed, your phone tells you when the node goes down, miners stop or the power is cut, unless a watchdog deals with it. If no alert ever arrives, allow notifications for Hash Atlas in Android's settings." } else { "Con el juego cerrado, el móvil te avisa cuando se cae el nodo, se paran mineros o hay un apagón, salvo que un watchdog lo resuelva. Si no te llega ningún aviso, permite las notificaciones de Hash Atlas en los ajustes de Android." }) + 8.0;
+        y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 9, DIM, if en { "With the game closed, your phone tells you when the node goes down, miners stop or the power is cut, unless a watchdog deals with it. If no alert ever arrives, allow notifications for Spam to Sats in Android's settings." } else { "Con el juego cerrado, el móvil te avisa cuando se cae el nodo, se paran mineros o hay un apagón, salvo que un watchdog lo resuelva. Si no te llega ningún aviso, permite las notificaciones de Spam to Sats en los ajustes de Android." }) + 8.0;
     }
     s.button(X, y, WW / 2.0 - 4.0, 44.0, if en { "Export save" } else { "Exportar partida" }, "export", Btn::Plain);
     s.button(X + WW / 2.0 + 4.0, y, WW / 2.0 - 4.0, 44.0, if en { "Import save" } else { "Importar partida" }, "import", Btn::Plain);
@@ -904,11 +904,11 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     s.button(X, y, WW, 42.0, if armed { if en { "Tap again to ERASE the campaign" } else { "Toca otra vez para BORRAR la campaña" } } else if en { "Erase campaign…" } else { "Borrar campaña…" }, if armed { "reset_yes" } else { "reset_ask" }, Btn::Danger);
     y += 58.0;
     y = s.para(X + 2.0, y, 11.0, 16.0, 56, 9, SOFT, if en {
-        "Hash Atlas is a simulation. No real mining, wallet or network connection is used. Every manual tap computes one real hash (SHA-1 for the 1997 stamps, double SHA-256 from then on); automatic work is simulated statistically. BTC here is simulated and only comes from your own accepted blocks. Your machines keep working for up to 24 hours while the game is closed."
+        "Spam to Sats is a simulation. No real mining, wallet or network connection is used. Every manual tap computes one real hash (SHA-1 for the 1997 stamps, double SHA-256 from then on); automatic work is simulated statistically. BTC here is simulated and only comes from your own accepted blocks. Your machines keep working for up to 24 hours while the game is closed."
     } else {
-        "Hash Atlas es una simulación. No hay minería real, cartera ni conexión de red. Cada toque calcula un hash real (SHA-1 en los sellos de 1997, doble SHA-256 a partir de ahí); el trabajo automático se simula estadísticamente. Los BTC son simulados y solo salen de tus bloques aceptados. Tus máquinas siguen trabajando hasta 24 horas con el juego cerrado."
+        "Spam to Sats es una simulación. No hay minería real, cartera ni conexión de red. Cada toque calcula un hash real (SHA-1 en los sellos de 1997, doble SHA-256 a partir de ahí); el trabajo automático se simula estadísticamente. Los BTC son simulados y solo salen de tus bloques aceptados. Tus máquinas siguen trabajando hasta 24 horas con el juego cerrado."
     });
-    s.text(X + 2.0, y + 12.0, 9.0, 2, DIM, &format!("HASH ATLAS {} · RUST + WASM CORE · FONTS: OFL", app_version()));
+    s.text(X + 2.0, y + 12.0, 9.0, 2, DIM, &format!("SPAM TO SATS {} · RUST + WASM CORE · FONTS: OFL", app_version()));
     s.hit(X, y - 4.0, WW, 26.0, "devtap");
     y += 30.0;
     if g.p.dev {
@@ -1013,7 +1013,7 @@ pub fn era_log(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
 pub fn glossary(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     let en = g.en();
     let unlocked = GLOSSARY.iter().filter(|e| e.era <= g.s.era).count();
-    let mut y = title(s, if en { "ATLAS" } else { "ATLAS" }, &format!("{} · {}/{}", if en { "Glossary" } else { "Glosario" }, unlocked, GLOSSARY.len()));
+    let mut y = title(s, if en { "GLOSSARY" } else { "GLOSARIO" }, &format!("{} · {}/{}", if en { "Glossary" } else { "Glosario" }, unlocked, GLOSSARY.len()));
     y = s.para(X + 2.0, y + 4.0, 11.5, 16.0, 54, 2, SOFT, if en { "Ideas appear here as the campaign introduces them." } else { "Las ideas aparecen aquí a medida que la campaña las presenta." }) + 4.0;
     for e in GLOSSARY {
         if e.era <= g.s.era {
@@ -1045,7 +1045,7 @@ pub fn stats(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         s.rect(X, y, WW, 70.0, 10.0, "#0F2418");
         s.stroke_rect(X + 0.5, y + 0.5, WW - 1.0, 69.0, 10.0, 1.5, GREEN);
         s.icon(Icon::Trophy, X + 34.0, y + 35.0, 30.0, GREEN);
-        s.text(X + 64.0, y + 30.0, 16.0, 1, GREEN, if en { "Atlas complete" } else { "Atlas completado" });
+        s.text(X + 64.0, y + 30.0, 16.0, 1, GREEN, if en { "Campaign complete" } else { "Campaña completada" });
         s.text_w(X + 64.0, y + 50.0, 11.0, 0, SOFT, if en { "From a 1997 stamp to the 2028 halving." } else { "De un sello de 1997 al halving de 2028." }, WW - 78.0);
         y += 80.0;
     }

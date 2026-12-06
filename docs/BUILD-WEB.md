@@ -10,7 +10,7 @@ This is a build from the shared Rust source, not a conversion or emulation of th
 - Bash and the usual shell tools used by `web/build.sh` (`cp`, `mkdir`, `rm`, `du`). The build has been verified on Linux. Windows developers can use a Linux environment such as WSL; a native Windows command script is not provided.
 - Python 3 for the local server command below, or another HTTP server.
 
-No `wasm-bindgen`, `wasm-pack` or bundler is needed. Node is only used by the optional test. Run the commands from the repository root and keep Cargo's default `target/` directory, which the script reads.
+No `wasm-bindgen`, `wasm-pack` or bundler is needed. Node is only used by the optional test. Run the commands from the repository root. The script also supports Cargo's `CARGO_TARGET_DIR` override.
 
 ## Build
 
@@ -32,6 +32,10 @@ It must be served over http(s): browsers do not load WebAssembly from `file://`.
 
 Enable brotli or gzip for `.wasm` on your server. To publish on GitHub Pages, push the contents of `out/web/` to the branch Pages serves.
 
+### Vercel
+
+Import the repository with the **Other** framework preset and the repository root as the root directory. The checked-in `vercel.json` runs `bash web/vercel-build.sh` and serves `out/web/`. The build script installs Rust 1.99.1 with the WebAssembly target if necessary, then builds the normal bilingual version with the original audio. No environment variables or backend are required.
+
 ## Options
 
 `index.html` sets `window.ATLAS` before loading `atlas.js`:
@@ -48,14 +52,14 @@ window.ATLAS = {
 
 Leaving out `fonts`, `media` and `vo` gives a build of two files plus the module, which is what the inscription uses.
 
-## One-language builds
+## Experimental one-language builds
 
 ```sh
 ATLAS_FEATURES=only_es bash web/build.sh     # Spanish only
 ATLAS_FEATURES=only_en bash web/build.sh     # English only
 ```
 
-The other language's text is compiled out: about 60 KB less after compression.
+These reduce the compiled language content, but some unused strings from the other language may remain. They are research builds for inscription size measurements, not the public web or APK release.
 
 ## Saves
 

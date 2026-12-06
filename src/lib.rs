@@ -1,4 +1,4 @@
-//! Hash Atlas: the whole game as a library. Android loads it through JNI
+//! Spam to Sats: the whole game as a library. Android loads it through JNI
 //! (below); a browser loads it as WebAssembly (`web.rs`).
 
 pub mod ambience;

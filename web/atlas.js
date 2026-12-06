@@ -1,4 +1,4 @@
-// Hash Atlas in a browser: the page side.
+// Spam to Sats in a browser: the page side.
 //
 // The game itself is one WebAssembly module (built from src/, see web.rs).
 // It hands back a display list for every frame; this file paints it on a
@@ -221,7 +221,7 @@
       try {
         var a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-        a.download = 'hash-atlas-campaign.json'; a.click();
+        a.download = 'spam-to-sats-campaign.json'; a.click();
       } catch (x) {}
       return;
     }
@@ -324,7 +324,7 @@
     } else {
       ctx.fillStyle = '#ffb547'; ctx.textAlign = 'center';
       ctx.font = WEIGHT[4] + ' 44px ' + FONTS[4];
-      ctx.fillText('HASH ATLAS', 195, logicalH * 0.42);
+      ctx.fillText('SPAM TO SATS', 195, logicalH * 0.42);
       ctx.fillStyle = '#9caac1'; ctx.font = '13px ' + FONTS[2];
       ctx.fillText(error || '....'.slice(0, (Date.now() / 300 | 0) % 4 + 1), 195, logicalH * 0.42 + 34);
     }
