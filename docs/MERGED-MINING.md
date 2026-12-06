@@ -28,4 +28,6 @@ Work factors, BTC-equivalent reward values, price decay and approximate Bitcoin-
 
 Solo auxiliary rewards retain the game's existing simplified wait of 100 **Bitcoin** blocks. Actual maturity rules belong to each auxiliary chain. Pools advance available auxiliary payouts from their funds. Existing bags and immature balances are preserved; new per-chain counters start at zero on older saves because past finds cannot be reconstructed.
 
+Large batches use a normal approximation to Poisson counts to keep extreme legacy saves responsive.
+
 The work update runs in the same time/fault slices as Bitcoin mining, including offline progress. It uses only active work assigned to Bitcoin; hardware on a BCH attack cannot earn these rewards. The same implementation serves Android and the web.

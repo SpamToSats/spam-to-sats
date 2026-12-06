@@ -797,17 +797,30 @@ impl Game {
             if !need.is_finite() || need <= 0.0 {
                 need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
             }
-            let mut found = 0;
-            while work >= need {
+            let mut found = 0u64;
+            if work >= need {
                 work -= need;
-                found += 1;
+                found = 1;
+                // Large offline/legacy-hardware batches use the core's normal
+                // approximation to Poisson counts, avoiding one loop per block.
+                if work >= 100.0 {
+                    let u = (1.0 - self.rand01()).max(f64::EPSILON);
+                    let z = (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * self.rand01()).cos();
+                    found = found.saturating_add((work + work.sqrt() * z).round().max(0.0) as u64);
+                    work = 0.0;
+                }
                 need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
+                while work >= need {
+                    work -= need;
+                    found += 1;
+                    need = -(1.0 - self.rand01().max(f64::EPSILON)).ln();
+                }
             }
             self.s.merged_pending[i] = need - work;
             if found == 0 {
                 continue;
             }
-            self.s.merged_blocks[i] += found;
+            self.s.merged_blocks[i] = self.s.merged_blocks[i].saturating_add(found);
             let value = found as f64 * reward * bonus / m.work_factor * part;
             if pool.is_some() {
                 // Auxiliary payouts are proportional even if BTC uses PPS/FPPS.

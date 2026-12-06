@@ -202,3 +202,16 @@ fn solo_needs_auxiliary_nodes_but_pools_supply_their_own() {
     one_find(&mut g, "namecoin");
     assert_eq!(g.s.merged_blocks[chain("namecoin")], 1);
 }
+
+#[test]
+fn extreme_legacy_hashrate_batches_do_not_loop_once_per_auxiliary_block() {
+    let mut g = fresh("extreme-batch");
+    let i = chain("namecoin");
+    g.s.merged_pending[i] = 1.0;
+    let me = g.core.difficulty() * sim::TWO_32;
+    let dt = duration(&mut g, me, i, 1e12);
+    g.merged_work(dt, me);
+    assert!((g.s.merged_blocks[i] as f64 - 1e12).abs() < 1e8);
+    assert_eq!(g.s.immature_merged.len(), 1);
+    assert!(g.s.merged_pending[i].is_finite() && g.s.merged_pending[i] > 0.0);
+}
