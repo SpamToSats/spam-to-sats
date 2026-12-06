@@ -4,11 +4,13 @@
 // its last byte, that taps reach the game and that the save comes back.
 //
 //   node web/test/run.js out/web/hash_atlas.wasm [more chunks...]
+//   node web/test/run.js --ios out/ios/web/hash_atlas.wasm
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert').strict;
-const files = process.argv.slice(2);
+const ios = process.argv.includes('--ios');
+const files = process.argv.slice(2).filter(arg => arg !== '--ios');
 if (!files.length) { console.error('usage: node run.js <wasm> [chunk...]'); process.exit(2); }
 
 function makeWorld(store, options = {}) {
@@ -244,8 +246,10 @@ function settings(w) {
       tapLabel(replay, tab);
       assert(replay.calls.text.includes(marker), 'navigation opens ' + tab);
     }
-    for (const page of ['Goals', 'Glossary', 'Library', 'Questions', 'Voices', 'Cinema', 'Timeline', 'Statistics', 'Sources', '51% attack', 'Settings', 'Donate']) {
-      tapLabel(replay, 'More'); tapLabel(replay, page);
+    for (const page of ['Goals', 'Glossary', 'Library', 'Questions', 'Voices', 'Cinema', 'Timeline', 'Statistics', 'Sources', '51% attack', 'Settings', ...(ios ? [] : ['Donate'])]) {
+      tapLabel(replay, 'More');
+      assert.equal(replay.calls.text.includes('Donate'), !ios, 'donations follow the platform build');
+      tapLabel(replay, page);
       assert(page === 'Donate' ? replay.calls.text.includes('Thank the author') : !replay.calls.text.includes('ARCHIVE'), 'More opens ' + page);
       for (const deltaY of [height, -height]) { replay.handlers.wheel({ deltaY, preventDefault() {} }); screen(replay); }
       assert(!replay.g.ATLAS.bad && replay.calls.labels.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), 'valid frame after scrolling ' + page);

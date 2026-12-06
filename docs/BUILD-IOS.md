@@ -12,6 +12,14 @@ There is no native iOS port or Xcode project in this repository. There is an exp
 
 The iOS build enables the Rust feature `ios_app`, which excludes the donation address, QR, menu entry and actions from its WebAssembly module. Use `out/ios/web/` for the app bundle. The ordinary `out/web/` build and Android keep donations; opening the ordinary web version in Safari also keeps them.
 
+The shared web regression suite can check these resources, including the absence of the donation menu:
+
+```sh
+node web/test/run.js --ios out/ios/web/hash_atlas.wasm
+```
+
+This checks the game and JavaScript host; native rotation and WebKit behavior still require Xcode/device testing.
+
 ## Steps
 
 1. In Xcode: **File → New → Project → iOS → App**. Interface: *Storyboard* (or SwiftUI, it does not matter), language: Swift. Name it `SpamToSats`. Set the display name to `Spam to Sats`.
