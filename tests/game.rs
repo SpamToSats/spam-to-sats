@@ -3690,7 +3690,7 @@ fn special_sats_are_counted_exactly_and_belong_to_whoever_owns_the_coinbase() {
         for &height in heights {
             g.s.recent.push_back(BlockRec { height, who: if solo { 1 } else { 4 }, ..Default::default() });
         }
-        g.sats_found(heights.len() as u64, solo, T);
+        g.sats_found(heights.len() as u64, solo, heights, T);
     };
     // Without the index nothing is found.
     mine(&mut g, &[850_000, 850_001, 850_002], true);

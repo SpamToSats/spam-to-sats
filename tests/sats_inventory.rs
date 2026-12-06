@@ -1,7 +1,7 @@
 use hash_atlas::{
     data::era_index,
     game::{BlockRec, Game, COINBASE_MATURITY},
-    sats::{self, ALPHA, BLACK, CATS, EPIC, OMEGA, RARE, SPLIT_COST, UNCOMMON},
+    sats::{ALPHA, BLACK, CATS, EPIC, OMEGA, ORDINALS_FROM, RARE, SPLIT_COST, UNCOMMON},
     sim,
 };
 
@@ -16,7 +16,6 @@ fn fresh(name: &str) -> Game {
     g.era_card_seen = true;
     g.s.research = vec!["sathunt".into(), "exotics".into()];
     g.s.recent.clear();
-    g.s.sat_scan_h = sats::ORDINALS_FROM - 1;
     g.s.wallet = 0;
     g.s.next_node_fault = i64::MAX / 2;
     g.s.next_dev_fault = i64::MAX / 2;
@@ -32,7 +31,7 @@ fn height(g: &mut Game, h: u64) {
 fn found(g: &mut Game, h: u64, solo: bool) {
     height(g, h);
     g.s.recent.push_back(BlockRec { height: h, who: if solo { 1 } else { 4 }, ..Default::default() });
-    g.sats_found(1, solo, T);
+    g.sats_found(1, solo, &[h], T);
 }
 
 fn held(g: &mut Game) -> u64 {
@@ -61,6 +60,87 @@ fn accepted_core_events_use_their_exact_height_for_rare_and_epic_sats() {
         assert_eq!(g.s.sat_counts[category], 1);
         assert_eq!(g.sat_inventory(category).1, 1);
         assert_eq!(g.s.sat_sold, 0);
+        let counts = g.s.sat_counts.clone();
+        let inventory = held(&mut g);
+        let json = g.export_json(T);
+        assert!(g.import_json(&json, T));
+        g.step(1e-9, T, true);
+        assert_eq!(g.s.sat_counts, counts, "persisted core_seq prevents replaying accepted events");
+        assert_eq!(held(&mut g), inventory);
+    }
+}
+
+#[test]
+fn new_sats_survive_chapter_rewinds_and_legacy_visual_history() {
+    for (name, old_cursor, pending) in [
+        ("rewound", 800_000, 0),
+        ("pending", 767_429, 5),
+        ("racing", 767_429, 6),
+        ("same-height", 767_432, 0),
+    ] {
+        let mut g = fresh(name);
+        g.enter_era(era_index("taproot").unwrap(), T);
+        height(&mut g, 800_000);
+        g.enter_era(era_index("halving4").unwrap(), T);
+        assert_eq!(g.core.height(), 766_080, "the next chapter starts before the old cursor");
+        height(&mut g, 767_431);
+        g.s.recent.clear();
+        if pending > 0 {
+            g.s.recent.push_back(BlockRec { height: 767_430, who: pending, ..Default::default() });
+        }
+        let visible_height = if old_cursor == 767_432 { old_cursor } else { 767_431 };
+        g.s.recent.push_back(BlockRec { height: visible_height, who: 0, ..Default::default() });
+        g.s.sat_counts = vec![7, 0, 0, 0, 0, 0];
+        let mut legacy: serde_json::Value = serde_json::from_str(&g.export_json(T)).unwrap();
+        for key in ["sat_ready", "sat_ready_value", "sat_pending", "sat_sold"] {
+            legacy.as_object_mut().unwrap().remove(key);
+        }
+        legacy["sat_scan_h"] = serde_json::json!(old_cursor);
+        assert!(g.import_json(&legacy.to_string(), T));
+        assert_eq!(held(&mut g), 0, "already valued legacy finds are not recreated");
+
+        let mut accepted = 0;
+        for _ in 0..3 {
+            let before = g.core.get(3);
+            let seq = g.core.event_seq();
+            let difficulty = g.core.difficulty();
+            for p in 0..sim::PARAM_COUNT { g.core.set_param(p, 0.0); }
+            g.core.set_param(sim::P_PLAYER_HS, difficulty * sim::TWO_32);
+            g.core.set_param(sim::P_SUBSIDY_ON, 1.0);
+            g.core.flush_params();
+            for _ in 0..120 {
+                g.core.advance(0.25);
+                if g.core.get(3) > before { break; }
+            }
+            let new = g.core.events_after(seq).iter().filter(|e| e.kind == sim::EV_BLOCK_ME).count() as u64;
+            assert!(new > 0, "the native core must really accept a new solo block");
+            accepted += new;
+            g.step(1e-9, T, true);
+            assert_eq!(g.s.sat_counts[UNCOMMON], 7 + accepted, "{name}: count every accepted block");
+            assert_eq!(g.sat_inventory(UNCOMMON).1, accepted, "{name}: new finds appear while maturing");
+        }
+        let saved: serde_json::Value = serde_json::from_str(&g.export_json(T)).unwrap();
+        assert!(saved.get("sat_scan_h").is_none(), "the obsolete cursor is not saved again");
+        let mature_at = g.core.height() + COINBASE_MATURITY;
+        height(&mut g, mature_at);
+        g.mature(false);
+        assert_eq!(g.sat_inventory(UNCOMMON).0, accepted);
+        assert_eq!(g.sat_inventory(UNCOMMON).1, 0);
+    }
+}
+
+#[test]
+fn pre_ordinals_events_are_not_mistaken_for_missing_ring_events() {
+    for (accepted_count, expected) in [(2, 1), (3, 2)] {
+        let mut g = fresh(&format!("ordinal-boundary-{accepted_count}"));
+        height(&mut g, ORDINALS_FROM + 1);
+        g.sats_found(accepted_count, true, &[ORDINALS_FROM - 1, ORDINALS_FROM], T);
+        assert_eq!(g.s.sat_counts[UNCOMMON], expected);
+        assert_eq!(g.sat_inventory(UNCOMMON).1, expected);
+        assert!(g.s.sat_pending.iter().all(|b| b.height >= ORDINALS_FROM));
+        assert_eq!(g.s.sat_pending[0].height, ORDINALS_FROM);
+        assert_eq!(g.s.sat_counts[RARE], 0);
+        assert_eq!(g.s.sat_counts[EPIC], 0);
     }
 }
 
@@ -75,8 +155,6 @@ fn holdings_are_unique_mature_at_100_blocks_and_can_only_be_sold_once() {
     assert_eq!(g.sat_inventory(OMEGA).1, 3);
     assert_eq!(g.sat_inventory(BLACK).1, 1);
     assert_eq!(g.sat_maturity_left(), Some(COINBASE_MATURITY));
-    g.sats_found(1, true, T);
-    assert_eq!(held(&mut g), 8, "rescanning the accepted block cannot duplicate holdings");
     assert_eq!(g.sell_sats(UNCOMMON), 0, "coinbase sats cannot be sold early");
     height(&mut g, 850_099);
     g.mature(false);

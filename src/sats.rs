@@ -169,30 +169,20 @@ impl Game {
     }
     /// Accepted own blocks counted since the last event batch. Pools keep
     /// their coinbase sats; solo miners keep them in a separate inventory.
-    pub fn sats_found(&mut self, d_own: u64, solo: bool, now: i64) {
+    pub fn sats_found(&mut self, d_own: u64, solo: bool, accepted_heights: &[u64], now: i64) {
         let h = self.core.height();
-        let from = self.s.sat_scan_h;
-        let ceiling = self.s.recent.iter().filter(|b| b.who == 5 || b.who == 6)
-            .map(|b| b.height.saturating_sub(1)).min().unwrap_or(h);
-        let seen = self.s.recent.iter().filter(|b| b.who <= 4 && b.height <= ceiling)
-            .map(|b| b.height).max().unwrap_or(ceiling).max(from);
-        let mut heights: Vec<u64> = self.s.recent.iter()
-            .filter(|b| b.who == 1 && b.height > from && b.height <= ceiling && b.height >= ORDINALS_FROM)
-            .map(|b| b.height).collect();
-        heights.sort_unstable();
-        heights.dedup();
-        // Old saves scanned before recording events. Never resurrect their
-        // leftover older block when the current batch only found one new one.
-        let skip = heights.len().saturating_sub(d_own.min(usize::MAX as u64) as usize);
-        heights.drain(..skip);
-        self.s.sat_scan_h = seen;
-        if d_own == 0 || h < ORDINALS_FROM || seen <= from { return; }
+        if d_own == 0 || h < ORDINALS_FROM { return; }
         let level = self.sat_level();
         if !solo {
             if level > 0 { self.s.sat_pool_kept += d_own; }
             return;
         }
-        let missing = d_own.saturating_sub(heights.len() as u64);
+        // The event sequence prevents replays; the visual block history may
+        // contain older pending blocks or belong to another chapter.
+        let skip = accepted_heights.len().saturating_sub(d_own.min(usize::MAX as u64) as usize);
+        let accepted = &accepted_heights[skip..];
+        let missing = d_own.saturating_sub(accepted.len() as u64);
+        let heights: Vec<u64> = accepted.iter().copied().filter(|at| *at >= ORDINALS_FROM).collect();
         if self.bitmap_on() {
             self.s.bitmaps += heights.iter().filter(|h| **h >= BITMAP_FROM).count() as u64
                 + if h >= BITMAP_FROM { missing } else { 0 };

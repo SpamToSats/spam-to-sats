@@ -420,15 +420,6 @@ pub fn press(g: &mut Game, id: &str, now: i64) -> String {
             g.attack.f = if id == "atk:less" { g.attack.f / 1.05 } else { (g.attack.f * 1.05).max(0.000001).min(1.0) };
             return "click".into();
         }
-        "atk:minority" if g.attack.phase == Phase::Setup => {
-            let farm = farm_hs(g);
-            let f = (0.4 / 0.6) * honest_hs(g) / farm;
-            if farm > 0.0 && f > 0.0 && f <= 1.0 {
-                g.attack.f = f;
-                return "click".into();
-            }
-            false
-        }
         "atk:go:0" | "atk:go:1" | "atk:go:2" => start(g, (id.as_bytes()[7] - b'0') as usize, now),
         "atk:publish" => {
             return if publish(g, now) { "reward".into() } else { "deny".into() };
@@ -468,7 +459,7 @@ fn hashrate_control(g: &mut Game, s: &mut Scene, y: f32) -> f32 {
     let percent = if f > 0.0 && f < 0.000001 { "<0.0001".to_string() } else {
         format!("{:.4}", f * 100.0).trim_end_matches('0').trim_end_matches('.').to_string()
     };
-    s.card(X, y, WW, 232.0, CYAN);
+    s.card(X, y, WW, 194.0, CYAN);
     s.text(X + 14.0, y + 21.0, 9.0, 2, CYAN, if en { "YOUR HASHRATE SENT TO BCH" } else { "TU POTENCIA ENVIADA A BCH" });
     s.text_w(X + 14.0, y + 47.0, 24.0, 1, TEXT, &fmt_rate(farm * f), WW - 28.0);
     s.text_w(X + 14.0, y + 64.0, 10.5, 0, SOFT, &format!("{percent}% {}", if en { "of your farm · the rest keeps mining Bitcoin" } else { "de tu granja · el resto sigue minando Bitcoin" }), WW - 28.0);
@@ -493,11 +484,7 @@ fn hashrate_control(g: &mut Game, s: &mut Scene, y: f32) -> f32 {
             &format!("{:.0}% {}", preset * 100.0, if en { "farm" } else { "granja" }),
             &format!("atk:f:{i}"), if (f - preset).abs() < 1e-9 { Btn::Hot } else { Btn::Plain });
     }
-    let can_minority = farm > 0.0 && share_on_bch(g, 1.0) >= 0.4;
-    s.button(X + 12.0, y + 192.0, WW - 24.0, 30.0,
-        if en { "Use just enough for 40% of BCH" } else { "Usar solo lo necesario para el 40 % de BCH" },
-        "atk:minority", if can_minority { Btn::Plain } else { Btn::Off });
-    y + 240.0
+    y + 202.0
 }
 
 pub fn page(g: &mut Game, s: &mut Scene, bottom: f32, now: i64) -> f32 {

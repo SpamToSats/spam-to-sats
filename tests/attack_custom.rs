@@ -96,32 +96,10 @@ fn slider_handles_tiny_allocations_bounds_and_running_lock() {
     g.attack.f = 0.234;
     assert!(attack::start(&mut g, 0, T));
     assert!(!attack::select_slider(&mut g, 0.8));
-    for id in ["atk:f:0", "atk:f:3", "atk:minority", "atk:less", "atk:more"] {
+    for id in ["atk:f:0", "atk:f:3", "atk:less", "atk:more"] {
         attack::press(&mut g, id, T + 1);
         close(g.attack.f, 0.234);
     }
-}
-
-#[test]
-fn minority_shortcut_targets_bch_share_instead_of_farm_share() {
-    let mut g = farm("minority-target");
-    attack::press(&mut g, "atk:minority", T);
-    let fraction = g.attack.f;
-    assert!(
-        (fraction - 0.4).abs() > 0.01,
-        "fixture must distinguish the two percentages"
-    );
-    close(attack::share_on_bch(&mut g, fraction), 0.4);
-    assert!(attack::start(&mut g, 0, T));
-    close(g.attack.q, 0.4);
-
-    let mut small = farm("minority-unreachable");
-    small.s.hw[6] = 1;
-    small.apply_params();
-    assert!(attack::share_on_bch(&mut small, 1.0) < 0.4);
-    let before = small.attack.f;
-    assert_eq!(attack::press(&mut small, "atk:minority", T), "deny");
-    close(small.attack.f, before);
 }
 
 #[test]

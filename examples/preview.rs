@@ -247,18 +247,18 @@ fn main() {
     { let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(850_000, d, tm); }
     g.page = Page::Rigs; g.scroll = 0.0; dump(&mut g, "95-sats-locked", now); g.scroll = g.max_scroll; dump(&mut g, "95-sats-locked", now);
     for r in ["sathunt", "exotics", "bitmap", "autodump"] { if !g.has(r) { g.s.research.push(r.into()); } }
-    g.s.recent.clear(); g.s.sat_scan_h = 0;
+    g.s.recent.clear();
     g.s.total_earned = 40 * 312_500_000;
     // A rare sat and five uncommons mature; the epic still needs 50 blocks.
     for height in [838_656, 839_880, 839_881, 839_882, 839_883, 839_884, 840_000] {
         let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(height, d, tm);
         g.s.recent.push_back(BlockRec { height, who: 1, reward: 0, fee: 0, interval: 600.0, at: tm, node: 0 });
-        g.sats_found(1, true, now);
+        g.sats_found(1, true, &[height], now);
     }
     { let (d, tm) = (g.core.difficulty(), g.core.time()); g.core.set_chain(840_050, d, tm); }
     g.mature(false); g.sell_sats(hash_atlas::sats::OMEGA);
     g.check_achievements(now); g.fx.clear(); g.toast = None;
-    g.sats_found(5, false, now);
+    g.sats_found(5, false, &[], now);
     g.scroll = 0.0; ui::render(&mut g, 6000.0, now, -1);
     let start = g.hits.iter().find(|b| b.id == "sats:sell:0").unwrap().y;
     g.scroll = (start - 240.0).max(0.0); dump(&mut g, "95-sats-a", now);

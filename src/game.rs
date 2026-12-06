@@ -264,7 +264,6 @@ pub struct Save {
     pub sat_pending: Vec<crate::sats::SatBatch>,
     /// Proceeds actually received from the new special-sat inventory.
     pub sat_sold: u64,
-    pub sat_scan_h: u64,
     pub sat_pool_kept: u64,
     pub sat_told: bool,
     pub bitmaps: u64,
@@ -941,7 +940,6 @@ impl Game {
                     base.sat_ready_value = [0; 6];
                     base.sat_pending.clear();
                     base.sat_sold = 0;
-                    base.sat_scan_h = 0;
                     base.stake = 0;
                     base.unbond = 0;
                     base.stake_earned = 0.0;
@@ -3028,13 +3026,14 @@ impl Game {
             self.toast(self.t("¡Taproot fijado! 90 % de la ventana señalizó.", "Taproot locked in! 90% of the window signalled."), now, 1);
         }
         let n = events.len();
+        let mut accepted_heights = Vec::new();
         for (i, ev) in events.into_iter().enumerate() {
+            if ev.kind == sim::EV_BLOCK_ME { accepted_heights.push(ev.height); }
             let animate = !quiet && i + 8 >= n;
             self.on_event(ev, now, animate, sum);
         }
         if self.kind() == Kind::Main {
-            // Rarity and maturity need the accepted heights just recorded above.
-            self.sats_found(d_own, !self.pool_active(), now);
+            self.sats_found(d_own, !self.pool_active(), &accepted_heights, now);
             self.mature_sats(false);
         }
         let share = self.share();
