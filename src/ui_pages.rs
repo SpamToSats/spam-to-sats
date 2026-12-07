@@ -34,7 +34,7 @@ fn info_block(g: &Game, s: &mut Scene, id: &str, x: f32, y: f32, w: f32) -> f32 
     let open = g.info_open.as_deref() == Some(id);
     s.icon(Icon::Info, x + 8.0, y + 9.0, 11.0, CYAN);
     s.text(x + 20.0, y + 13.0, 10.5, 1, CYAN, if open { if en { "Hide" } else { "Ocultar" } } else if en { "What is this in the real world?" } else { "¿Qué es esto en la realidad?" });
-    s.hit(x, y - 4.0, w, 24.0, &format!("info:{id}"));
+    s.hit_named(x, y - 4.0, w, 24.0, &format!("info:{id}"), if open { if en { "Hide" } else { "Ocultar" } } else if en { "What is this in the real world?" } else { "¿Qué es esto en la realidad?" });
     if !open {
         return 22.0;
     }
@@ -734,7 +734,7 @@ pub fn more(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
             s.dot(bx + tw - 16.0, by + 16.0, 6.5, "#07090E");
             s.dot(bx + tw - 16.0, by + 16.0, 5.0, GREEN);
         }
-        s.hit(bx, by, tw, 84.0, id);
+        s.hit_named(bx, by, tw, 84.0, id, t);
     }
     y += rows as f32 * 92.0 + 4.0;
     let days = (g.last_real - g.s.started_at) as f64 / 86_400_000.0;
@@ -877,7 +877,7 @@ pub fn films(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         s.text_w(X + 64.0, y + 43.0, 10.5, 0, SOFT, &sub, WW - 78.0);
         s.text(X + 64.0, y + 60.0, 8.5, 2, DIM, &format!("ERA {:02} · {} · {}", ei + 1, ERAS[ei].year, if outro { if en { "END" } else { "FINAL" } } else if ERAS[ei].film != Some(f.id) { "EXTRA" } else if en { "START" } else { "INICIO" }));
         if unlocked {
-            s.hit(X, y, WW, 72.0, &format!("film:{}", f.id));
+            s.hit_named(X, y, WW, 72.0, &format!("film:{}", f.id), f.title);
         }
         y += 80.0;
     }
@@ -893,7 +893,7 @@ fn toggle_row(s: &mut Scene, y: f32, label: &str, value: &str, on: bool, id: &st
     s.stroke_rect(px + 0.5, y + 12.5, 47.0, 21.0, 11.0, 1.0, if on { GREEN } else { DIM });
     s.dot(if on { px + 36.0 } else { px + 12.0 }, y + 23.0, 7.5, if on { GREEN } else { DIM });
     s.text_w(px - 8.0, y + 27.0, 10.0, 7, if on { GREEN } else { DIM }, value, 90.0);
-    s.hit(X, y, WW, 46.0, id);
+    s.hit_named(X, y, WW, 46.0, id, &format!("{label}: {value}"));
     y + 52.0
 }
 
@@ -1047,7 +1047,7 @@ pub fn era_log(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
             s.text_w(X + 14.0, y + 20.0, 12.5, 1, TEXT, m.title.get(en), WW - 110.0);
             s.text(X + 14.0, y + 36.0, 9.0, 2, SOFT, &format!("#{} · {}", fmt_int(m.height, en), m.date.get(en)));
             s.text(X + WW - 12.0, y + 28.0, 9.0, 7, if bonus { GREEN } else { DIM }, &if bonus { format!("+{:.0} %", m.bonus() * 100.0) } else if en { "read again".to_string() } else { "releer".to_string() });
-            s.hit(X, y, WW, 46.0, &format!("msview:{i}"));
+            s.hit_named(X, y, WW, 46.0, &format!("msview:{i}"), m.title.get(en));
         } else {
             s.icon(Icon::Lock, X + 22.0, y + 23.0, 12.0, DIM);
             s.text(X + 40.0, y + 27.0, 11.0, 2, DIM, &format!("{} #{}", if en { "BLOCK" } else { "BLOQUE" }, fmt_int(m.height, en)));
@@ -1300,7 +1300,7 @@ pub fn clock_panel(g: &mut Game, s: &mut Scene, y: f32, _now: i64) -> f32 {
         if !owned && price.is_none() {
             s.icon(Icon::Lock, bx + bw - 12.0, by + 12.0, 10.0, DIM);
         }
-        s.hit(bx, by, bw, 58.0, &format!("speed:{}", sd.x));
+        s.hit_named(bx, by, bw, 58.0, &format!("speed:{}", sd.x), &format!("×{} · {sub}", sd.x));
     }
     y += SPEEDS.len().div_ceil(4) as f32 * 66.0 + 2.0;
     // Mined but not spendable: the clock waits for it like everything else.

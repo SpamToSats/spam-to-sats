@@ -313,7 +313,7 @@ fn header(g: &mut Game, s: &mut Scene, now: i64) {
     let place = crate::ambience::name(crate::ambience::place(g), en);
     s.text_w(56.0, 25.0, 9.5, 2, AMBER, &format!("{} · ERA {:02}/{} · {}", e.year, g.s.era + 1, ERAS.len(), place), room + 8.0);
     s.text_w(56.0, 44.0, 14.0, 1, TEXT, e.title.get(en), room);
-    s.hit(0.0, 0.0, 56.0 + room, HEADER_H, "goals");
+    s.hit_named(0.0, 0.0, 56.0 + room, HEADER_H, "goals", &g.t("Objetivos", "Goals"));
     // Wallet / counter chip.
     let (label, value, col) = match e.kind {
         Kind::Mail => (g.t("CORREOS", "EMAILS"), fmt_int(g.s.emails_total, en), CYAN),
@@ -450,7 +450,7 @@ fn nav(g: &mut Game, s: &mut Scene, width: f32, h: f32, now: i64) {
             s.poly(&[(ax - 9.0, ay - 10.0), (ax + 9.0, ay - 10.0), (ax, ay + 2.0)], AMBER);
             s.rect(ax - 3.5, ay - 22.0, 7.0, 13.0, 2.0, AMBER);
         }
-        s.hit(x, y, wslot, NAV_H, id);
+        s.hit_named(x, y, wslot, NAV_H, id, label);
     }
 }
 
@@ -1646,7 +1646,7 @@ fn block_modal(g: &mut Game, s: &mut Scene, h: f32, _now: i64) {
         }
     }
     s.rect(0.0, 0.0, W, h, 0.0, "#E6050709");
-    s.hit(0.0, 0.0, W, h, "blk:close");
+    s.hit_named(0.0, 0.0, W, h, "blk:close", &g.t("Cerrar", "Close"));
     let slines = wrap(&status, 40);
     let ph = 70.0 + slines.len() as f32 * 16.0 + rows.len() as f32 * 34.0 + 64.0;
     let y = ((h - ph) / 2.0).max(24.0);
@@ -1759,7 +1759,7 @@ pub fn clock_shown(g: &Game) -> bool {
 fn clock_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
     let en = g.en();
     s.rect(0.0, 0.0, W, h, 0.0, "#E6050709");
-    s.hit(0.0, 0.0, W, h, "clock:close");
+    s.hit_named(0.0, 0.0, W, h, "clock:close", &g.t("Cerrar", "Close"));
     let rows = SPEEDS.len().div_ceil(4) as f32;
     let ph = 54.0 + 58.0 + rows * 66.0 + 32.0 + 56.0;
     let y = 58.0;
@@ -1773,4 +1773,36 @@ fn clock_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
     s.text_w(W - 20.0, y + 30.0, 20.0, 11, GREEN, &format!("×{}", g.speed()), 90.0);
     let yy = crate::ui_pages::clock_panel(g, s, y + 42.0, now);
     s.button(20.0, yy + 4.0, W - 40.0, 42.0, if en { "Done" } else { "Listo" }, "clock:close", Btn::Plain);
+}
+
+// ---------------------------------------------------------------------------
+// Screen readers and keyboards
+// ---------------------------------------------------------------------------
+
+/// The named controls on screen, in drawing order (which is reading order):
+/// the index of each one in `g.hits` and what to call it.
+pub fn a11y_controls(g: &Game) -> Vec<(usize, &str)> {
+    g.hits
+        .iter()
+        .enumerate()
+        .filter_map(|(i, h)| {
+            if !h.label.is_empty() {
+                Some((i, h.label.as_str()))
+            } else if h.id == "hash" && h.w < 380.0 {
+                Some((i, "Hash"))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// A point on control `i` where a tap reaches that control and not one
+/// drawn over it (`press` takes the topmost); None if it is fully covered.
+pub fn a11y_point(g: &Game, i: usize) -> Option<(f32, f32)> {
+    let h = g.hits.get(i)?;
+    [(0.5, 0.5), (0.25, 0.5), (0.75, 0.5), (0.5, 0.25), (0.5, 0.75), (0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9)]
+        .iter()
+        .map(|(fx, fy)| (h.x + h.w * fx, h.y + h.h * fy))
+        .find(|&(x, y)| g.hits.iter().rposition(|b| b.has(x, y)) == Some(i))
 }

@@ -328,6 +328,66 @@
   });
   window.addEventListener('pagehide', function () { if (ready) ex.ha_flush(Date.now()); });
 
+  // ---- Keyboard and screen readers. The canvas is one picture, so every
+  // named control on it also gets a real <button> in the same place: Tab
+  // reaches it, Enter or Space presses it and a screen reader says its name.
+  // The buttons are see-through and let the pointer pass to the canvas, so
+  // touch and mouse play exactly as before.
+  var a11yLayer = document.createElement('div'), a11yRows = null, a11yAt = '', a11yButtons = {}, a11yOrder = [], a11yLost = false;
+  a11yLayer.setAttribute('role', 'group');
+  a11yLayer.setAttribute('aria-label', (cfg.lang || navigator.language || 'en').indexOf('es') === 0 ? 'Controles del juego' : 'Game controls');
+  a11yLayer.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:5';
+  document.body.appendChild(a11yLayer);
+  var a11yStyle = document.createElement('style');
+  a11yStyle.textContent = '.ha-a11y{position:fixed;margin:0;padding:0;border:0;border-radius:8px;background:transparent;color:transparent;font:1px/1 sans-serif;overflow:hidden;pointer-events:none;outline:none}'
+    + '.ha-a11y:focus-visible{outline:3px solid #ffb547;outline-offset:2px;box-shadow:0 0 0 6px #05070bcc}';
+  document.body.appendChild(a11yStyle);
+  function a11yPress(b) {
+    if (!ready || !b.row) return;
+    audio();
+    // The same path as a finger on the control.
+    ev(ex.ha_down(b.row[4], b.row[5], Date.now()));
+  }
+  function a11yFocus(b) { try { b.focus({ preventScroll: true }); } catch (x) { b.focus(); } }
+  function syncA11y() {
+    var rows = outText(ex.ha_a11y()), at = [offX, offY, scale].join(',');
+    if (rows === a11yRows && at === a11yAt) return;
+    a11yRows = rows; a11yAt = at;
+    var active = document.activeElement, hadFocus = a11yOrder.indexOf(active) >= 0, seen = {}, order = [], next = {};
+    rows.split('\n').forEach(function (line) {
+      var p = line.split('\t');
+      if (p.length < 7) return;
+      var label = p.slice(6).join(' '), n = seen[label] = (seen[label] || 0) + 1, key = label + '\u0000' + n;
+      var b = a11yButtons[key];
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.className = 'ha-a11y'; b.textContent = label;
+        b.onclick = function () { a11yPress(b); };
+      }
+      b.row = p.slice(0, 6).map(Number);
+      b.style.left = (offX + b.row[0] * scale) + 'px'; b.style.top = (offY + b.row[1] * scale) + 'px';
+      b.style.width = (b.row[2] * scale) + 'px'; b.style.height = (b.row[3] * scale) + 'px';
+      next[key] = b; order.push(b);
+    });
+    Object.keys(a11yButtons).forEach(function (k) { if (!next[k]) a11yLayer.removeChild(a11yButtons[k]); });
+    // Tab follows the game's reading order. Only reorder when it changed:
+    // moving the focused button would drop the focus.
+    var same = order.length === a11yOrder.length && order.every(function (b, k) { return a11yOrder[k] === b; });
+    if (!same) order.forEach(function (b) { a11yLayer.appendChild(b); });
+    a11yButtons = next; a11yOrder = order;
+    // A press that changes the screen takes its button away: keep the
+    // keyboard in the game by moving to the first control of the new one.
+    if (hadFocus || a11yLost) {
+      var focusGone = !document.activeElement || document.activeElement === document.body;
+      if (!order.length) a11yLost = hadFocus || a11yLost;
+      else {
+        if (order.indexOf(active) >= 0) { if (document.activeElement !== active) a11yFocus(active); }
+        else if (hadFocus || focusGone) a11yFocus(order[0]);
+        a11yLost = false;
+      }
+    }
+  }
+
   // ---- The frame loop.
   var lastPaint = -Infinity;
   function frame() {
@@ -350,6 +410,7 @@
       }
       var n = ex.ha_frame_viewport(W, logicalH, Date.now(), voicePos());
       play(ex.ha_out(), n);
+      if (ex.ha_a11y) syncA11y();
     } else {
       ctx.fillStyle = '#ffb547'; ctx.textAlign = 'center';
       ctx.font = WEIGHT[4] + ' 44px ' + FONTS[4];

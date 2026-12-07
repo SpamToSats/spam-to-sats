@@ -107,7 +107,7 @@ pub fn status_bar(g: &mut Game, s: &mut Scene, y: f32, now: i64) -> f32 {
     s.text_w(x + 26.0, y + 17.0, 9.5, 2, if g.pool_active() { CYAN } else { AMBER }, &left, w - 150.0);
     if open {
         s.icon(Icon::Chevron, x + w - 124.0, y + 13.0, 8.0, DIM);
-        s.hit(x, y, w - 114.0, h, "pool");
+        s.hit_named(x, y, w - 114.0, h, "pool", &left);
     }
     // Health lamps.
     let lamp = |s: &mut Scene, rx: f32, label: &str| {
@@ -118,7 +118,7 @@ pub fn status_bar(g: &mut Game, s: &mut Scene, y: f32, now: i64) -> f32 {
     if g.ext_miner() {
         lamp(s, x + w - 58.0, if en { "MINERS" } else { "MINEROS" });
     }
-    s.hit(x + w - 114.0, y, 114.0, h, "tab:rigs");
+    s.hit_named(x + w - 114.0, y, 114.0, h, "tab:rigs", if en { "Rigs" } else { "Equipo" });
     y + h + 6.0
 }
 
@@ -327,7 +327,7 @@ pub fn pool_page(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     s.stroke_rect(X + 0.5, y + 0.5, WW - 1.0, 33.0, 8.0, 1.0, &alpha(AMBER, 0.5));
     s.icon(Icon::Play, X + 20.0, y + 17.0, 12.0, AMBER);
     s.text_w(X + 36.0, y + 22.0, 11.5, 1, AMBER, if en { "Watch: pool or solo" } else { "Ver: pool o solitario" }, WW - 50.0);
-    s.hit(X, y, WW, 34.0, "film:pool");
+    s.hit_named(X, y, WW, 34.0, "film:pool", if en { "Watch: pool or solo" } else { "Ver: pool o solitario" });
     y += 42.0;
     let h = g.core.height();
     if !g.pools_open() {
@@ -368,7 +368,7 @@ pub fn pool_page(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         if *on {
             s.icon(Icon::Check, bx + tw - 16.0, y + 16.0, 11.0, col);
         }
-        s.hit(bx, y, tw, 70.0, id);
+        s.hit_named(bx, y, tw, 70.0, id, label);
     }
     y += 82.0;
     // --- What you gain and what you give up ---------------------------------------

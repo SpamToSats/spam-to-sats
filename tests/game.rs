@@ -2565,6 +2565,28 @@ fn drawn_buttons_carry_a_name_for_screen_readers() {
 }
 
 #[test]
+fn keyboards_and_screen_readers_reach_the_mailroom_and_the_tabs() {
+    let mut g = fresh("a11y-nav", "es");
+    ready(&mut g);
+    ui::render(&mut g, 845.0, T, -1);
+    let named: Vec<(usize, String)> = ui::a11y_controls(&g).into_iter().map(|(i, l)| (i, l.to_string())).collect();
+    let labels: Vec<&str> = named.iter().map(|(_, l)| l.as_str()).collect();
+    for want in ["Hash", "Minar", "Más"] {
+        assert!(labels.contains(&want), "{want} missing: {labels:?}");
+    }
+    // Each named control can be pressed: a point on it reaches that control.
+    for (i, label) in &named {
+        let (x, y) = ui::a11y_point(&g, *i).unwrap_or_else(|| panic!("{label} is covered"));
+        assert_eq!(g.hits.iter().rposition(|b| b.has(x, y)), Some(*i), "{label}");
+    }
+    // Pressing a tab through it opens that page.
+    let (more, _) = named.iter().find(|(_, l)| l == "Más").unwrap();
+    let (x, y) = ui::a11y_point(&g, *more).unwrap();
+    ui::press(&mut g, x, y, T);
+    assert_eq!(g.page, Page::More);
+}
+
+#[test]
 fn the_workshop_row_glides_instead_of_jumping() {
     let mut g = fresh("glide", "es");
     ready(&mut g);

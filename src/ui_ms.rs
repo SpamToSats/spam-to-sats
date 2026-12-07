@@ -79,7 +79,7 @@ pub fn modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
                     let ly = yy + bh / 2.0 + 5.0 + (k as f32 - (lines.len().min(2) as f32 - 1.0) / 2.0) * 16.0;
                     s.text_w(x + 58.0, ly, 13.0, 1, TEXT, l, w - 84.0);
                 }
-                s.hit(x + 16.0, yy, w - 32.0, bh, &format!("ms:a:{i}"));
+                s.hit_named(x + 16.0, yy, w - 32.0, bh, &format!("ms:a:{i}"), &format!("{}. {}", ["A", "B", "C"][i], o.get(en)));
                 yy += bh + 10.0;
             }
         }

@@ -156,3 +156,21 @@ pub extern "C" fn ha_flags() -> i32 {
 pub extern "C" fn ha_ui_interval() -> i32 {
     with(|g| i32::from(g.ui_interval_ms())).unwrap_or(33)
 }
+
+/// The named controls on screen, for the page's keyboard and screen-reader
+/// layer: one per line, "x<TAB>y<TAB>w<TAB>h<TAB>px<TAB>py<TAB>label" in the
+/// game's own coordinates, where (px, py) is a point a tap sends to it.
+#[no_mangle]
+pub extern "C" fn ha_a11y() -> usize {
+    let rows = with(|g| {
+        let mut rows = String::new();
+        for (i, label) in ui::a11y_controls(g) {
+            let Some((px, py)) = ui::a11y_point(g, i) else { continue };
+            let h = &g.hits[i];
+            rows.push_str(&format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", h.x, h.y, h.w, h.h, px, py, label.replace(['\t', '\n'], " ")));
+        }
+        rows
+    })
+    .unwrap_or_default();
+    out(rows.into_bytes())
+}

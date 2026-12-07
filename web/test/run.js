@@ -61,7 +61,8 @@ function makeWorld(store, options = {}) {
   function element(tag) {
     return { tag, style: {}, children: [], textContent: '', value: '', attributes: {},
       setAttribute(k, v) { this.attributes[k] = v; },
-      appendChild(e) { this.children.push(e); }, removeChild(e) { this.children.splice(this.children.indexOf(e), 1); },
+      appendChild(e) { const k = this.children.indexOf(e); if (k >= 0) this.children.splice(k, 1); this.children.push(e); },
+      removeChild(e) { const k = this.children.indexOf(e); if (k >= 0) this.children.splice(k, 1); },
       focus() {}, select() {}, click() { if (this.onclick) this.onclick(); },
     };
   }
@@ -131,6 +132,28 @@ function settings(w) {
   for (let i = 0; i < 30; i++) w.step(33);
   const first = w.calls.text.slice();
   assert(first.includes('Saltar ›'), 'fresh campaigns start with a skippable film');
+  {
+    // Keyboard and screen-reader players: every named control is also a real
+    // button, so the film can be skipped and the mailroom played without a pointer.
+    const k = await boot({}, {});
+    for (let i = 0; i < 5; i++) k.step(33);
+    const layer = k.g.document.body.children.find(c => c.attributes && c.attributes.role === 'group');
+    assert(layer, 'a group of game controls sits beside the canvas');
+    const buttons = () => layer.children.map(b => b.textContent);
+    const skip = layer.children.find(b => b.textContent === 'Saltar ›');
+    assert(skip && skip.tag === 'button', 'the film skip is a focusable button: ' + buttons());
+    skip.click(); screen(k);
+    assert(k.calls.text.includes('HASH'), 'pressing it opens the mailroom');
+    for (const want of ['Hash', 'Minar', 'Más']) assert(buttons().includes(want), want + ' is a button: ' + buttons());
+    const hash = layer.children.find(b => b.textContent === 'Hash');
+    const before = k.export().emails_total || 0;
+    for (let i = 0; i < 400; i++) { hash.click(); if (i % 5 === 0) k.step(33); }
+    screen(k);
+    assert((k.export().emails_total || 0) > before, 'Hash presses from the keyboard send stamped mail');
+    layer.children.find(b => b.textContent === 'Más').click(); screen(k);
+    assert(buttons().some(t => t === 'Ajustes' || t === 'Settings'), 'tabs open pages from the keyboard: ' + buttons());
+  }
+  console.log('ok: keyboard and screen-reader buttons skip the film, mine Hashcash stamps and change tabs');
   tapLabel(w, 'Saltar ›');
   // The shared skip control enters the chapter immediately.
   assert(w.calls.text.includes('HASH'), 'skipping the film opens the mailroom');

@@ -700,7 +700,7 @@ fn running(g: &mut Game, s: &mut Scene, y0: f32, _bottom: f32, now: i64) -> f32 
     // --- The machine: BCH as your node sees it ------------------------------
     let (sx, sy, sw, sh) = s.monitor(10.0, y, W - 20.0, 240.0, "BITCOIN CASH · 10 min · SHA-256", &format!("×{}", g.speed()), RED, (now / 600) % 2 == 0);
     // The whole machine is tappable: push your machines a little harder.
-    s.hit(sx, sy, sw, sh, "atk:tap");
+    s.hit_named(sx, sy, sw, sh, "atk:tap", if en { "Push your machines harder" } else { "Exige más a tus máquinas" });
     let x = sx + 6.0;
     let w = sw - 12.0;
     let bs = 34.0;

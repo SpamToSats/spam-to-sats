@@ -154,7 +154,7 @@ fn goal_card(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
             if let Some(n) = note {
                 s.text_w(x + w - 14.0, y + 75.0, 9.5, 7, if tab.is_some() || matches!(gd.goal, Goal::Speed(_)) { AMBER } else { DIM }, &n, 74.0);
             }
-            s.hit(x, y, w, hgt, "goals");
+            s.hit_named(x, y, w, hgt, "goals", &format!("{} {}/{}: {} · {label}", if en { "Goal" } else { "Objetivo" }, i + 1, e.goals.len(), gd.title.get(en)));
         }
         None => {
             let pulse = 0.5 + 0.5 * ((now as f32) / 260.0).sin();
@@ -190,7 +190,7 @@ fn goal_card(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
             s.text_w(x + 14.0, y + 69.0, 10.5, 0, SOFT, &sub, w - 70.0);
             s.dot(x + w - 34.0, y + hgt / 2.0, 19.0, GREEN);
             s.icon(Icon::Play, x + w - 32.0, y + hgt / 2.0, 18.0, INK);
-            s.hit(x, y, w, hgt, if g.s.visiting { "lab:home" } else if done { "stats" } else { "next_era" });
+            s.hit_named(x, y, w, hgt, if g.s.visiting { "lab:home" } else if done { "stats" } else { "next_era" }, &label);
         }
     }
     y + hgt
@@ -643,7 +643,7 @@ fn chain_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
             }
             s.pop();
             if !(i == 1 && can_tamper) && x >= row_x - 2.0 && x + bw <= row_x + 5.0 * bw + 4.0 * gap + 2.0 {
-                s.hit(x, y - 8.0, bw, 80.0, &format!("toy:{i}"));
+                s.hit_named(x, y - 8.0, bw, 80.0, &format!("toy:{i}"), &format!("{} #{}", if en { "Block" } else { "Bloque" }, i + 1));
             }
             if i == 1 && can_tamper {
                 s.hit_named(x, y - 8.0, bw, 80.0, "tamper", if en { "Reverse the payment in block 2" } else { "Revertir el pago del bloque 2" });
@@ -668,7 +668,7 @@ fn chain_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
             let cx = ax + 11.0;
             let cy = y + 34.0;
             s.poly(&[(cx - 4.0 * dir, cy - 6.0), (cx + 4.0 * dir, cy), (cx - 4.0 * dir, cy + 6.0)], TEXT);
-            s.hit(ax - 6.0, y + 6.0, 34.0, 56.0, id);
+            s.hit_named(ax - 6.0, y + 6.0, 34.0, 56.0, id, if dir < 0.0 { if en { "Earlier blocks" } else { "Bloques anteriores" } } else if en { "Later blocks" } else { "Bloques siguientes" });
         }
     }
     // Candidate block: a simplified header, hashed twice like Bitcoin's.
@@ -883,7 +883,7 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
         s.text_w(bx + bs / 2.0, y + bs + 11.0, 7.5, 4, if b.who == 1 || b.who == 5 { GREEN } else if b.who == 6 { AMBER } else if matches!(b.who, 2 | 7 | 8) { RED } else if b.who == 3 { PURPLE } else { DIM }, &lab, bs + 4.0);
         // Touch a block to read about it (only those fully in view).
         if b.who < 7 && bx >= x - 2.0 && bx + bs <= slot_x - gap / 2.0 {
-            s.hit(bx, y - 2.0, bs, bs + 26.0, &format!("blk:{}", b.height));
+            s.hit_named(bx, y - 2.0, bs, bs + 26.0, &format!("blk:{}", b.height), &format!("{} {lab}", if en { "Block" } else { "Bloque" }));
         }
         // How long ago, on the simulated clock.
         if b.who >= 7 && b.height == frontier {
@@ -1072,7 +1072,7 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
             s.icon(Icon::Info, x + w - 13.0, yy + 10.0, 9.0, AMBER);
             s.seg_bar(x + 8.0, yy + 17.0, w * 0.42, 5.0, done, 20, AMBER);
             s.text_w(x + w - 8.0, yy + 24.0, 8.5, 7, SOFT, &if en { format!("FIRST IN {left} BLOCKS · ≈ {}", fmt_duration(secs, en)) } else { format!("LOS PRIMEROS EN {left} BLOQUES · ≈ {}", fmt_duration(secs, en)) }, w * 0.52);
-            s.hit(x, yy, w, 30.0, "mature:open");
+            s.hit_named(x, yy, w, 30.0, "mature:open", if en { "Maturing coins" } else { "Monedas madurando" });
             yy += 34.0;
         }
     }

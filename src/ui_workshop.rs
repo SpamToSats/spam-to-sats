@@ -222,7 +222,7 @@ pub fn tempo_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i6
         } else {
             s.text(bx + bw / 2.0, y + 44.0, 7.5, 4, AMBER, if en { "TRY" } else { "PROBAR" });
         }
-        s.hit(bx, y, bw, 50.0, &format!("tempo:{i}"));
+        s.hit_named(bx, y, bw, 50.0, &format!("tempo:{i}"), &interval_label(*secs, en));
     }
     y += 60.0;
     // The three computers of the experiment.

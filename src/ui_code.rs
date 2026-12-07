@@ -73,7 +73,7 @@ pub fn index(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         s.rect(bx, y, tw, 36.0, 9.0, if on { "#14213A" } else { BG2 });
         s.stroke_rect(bx + 0.5, y + 0.5, tw - 1.0, 35.0, 9.0, if on { 1.6 } else { 1.0 }, if on { AMBER } else { "#1A2434" });
         s.text_w(bx + tw / 2.0, y + 23.0, 12.5, 3, if on { TEXT } else { SOFT }, label, tw - 16.0);
-        s.hit(bx, y, tw, 36.0, &format!("code:tab:{k}"));
+        s.hit_named(bx, y, tw, 36.0, &format!("code:tab:{k}"), label);
     }
     y += 46.0;
     if g.code_tab == 1 {

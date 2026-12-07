@@ -184,14 +184,8 @@ mod android {
     pub extern "system" fn Java_dev_hashatlas_game_Native_a11y(e: JNIEnv, _: JClass) -> jstring {
         let out = with(|g| {
             let mut rows = String::new();
-            for h in &g.hits {
-                let label = if !h.label.is_empty() {
-                    h.label.as_str()
-                } else if h.id == "hash" && h.w < 380.0 {
-                    "Hash"
-                } else {
-                    continue;
-                };
+            for (i, label) in ui::a11y_controls(g) {
+                let h = &g.hits[i];
                 rows.push_str(&format!("{}\t{}\t{}\t{}\t{}\n", h.x, h.y, h.w, h.h, label.replace(['\t', '\n'], " ")));
             }
             rows
