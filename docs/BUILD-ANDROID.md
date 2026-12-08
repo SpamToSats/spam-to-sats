@@ -74,7 +74,7 @@ python3 tools/narrate.py --lang all --codec opus --only <film id>     # supports
 ## Installing
 
 ```sh
-adb install -r out/Spam-to-Sats-1.0.9.apk
+adb install -r out/Spam-to-Sats-1.0.10.apk
 ```
 
 or copy the file to the phone and open it (allow installing from that source).
