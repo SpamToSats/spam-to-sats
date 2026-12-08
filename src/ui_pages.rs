@@ -715,6 +715,7 @@ pub fn more(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         // The app links to the browser version; the browser version is already there.
         #[cfg(not(target_arch = "wasm32"))]
         ("url:https://spamtosats.com", Icon::Net, "spamtosats.com ↗".into(), g.t("Juega en el navegador", "Play in the browser")),
+        ("url:https://github.com/SpamToSats/spam-to-sats/blob/main/PRIVACY.md", Icon::Shield, g.t("Privacidad ↗", "Privacy ↗"), g.t("No recogemos datos", "We collect no data")),
         #[cfg(not(feature = "no_donations"))]
         ("donate", Icon::Coins, g.t("Donar", "Donate"), g.t("Apoya el juego con bitcoin", "Support the game with bitcoin")),
     ];

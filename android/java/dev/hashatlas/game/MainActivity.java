@@ -69,7 +69,15 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff0a1019);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         view = new GameView();
-        setContentView(view);
+        setContentView(edgeToEdge(view));
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            // Android 16 no longer calls onBackPressed(): back arrives here.
+            // Older versions ignore this callback and keep using onBackPressed().
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
+                        if (!gameBack()) moveTaskToBack(true);
+                    });
+        }
         loadSfx();
         final String lang = Locale.getDefault().getLanguage();
         busy = true;
@@ -334,11 +342,36 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        if (!gameBack()) super.onBackPressed();
+    }
+    /** Back inside the game (close a card, go up a page). False: the game has nothing to go back to. */
+    private boolean gameBack() {
         if (ready && !busy) {
             String r = Native.back(System.currentTimeMillis());
-            if (r != null && !r.isEmpty()) { act(r); view.postInvalidateOnAnimation(); return; }
+            if (r != null && !r.isEmpty()) { act(r); view.postInvalidateOnAnimation(); return true; }
         }
-        super.onBackPressed();
+        return false;
+    }
+    /**
+     * From Android 15 the window always reaches under the status bar, the
+     * navigation bar and any camera cutout. The game is laid out inside them
+     * instead, on the bars' colour; the same on every version from Android 11.
+     * Hidden bars (full screen) give their space back to the game.
+     */
+    private View edgeToEdge(View game) {
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xff0a1019);
+        root.addView(game, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v, in) -> {
+                Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        return root;
     }
 
     /**

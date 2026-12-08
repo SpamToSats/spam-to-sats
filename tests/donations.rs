@@ -57,6 +57,7 @@ fn store_builds_have_no_donation_entry_modal_or_payment_actions() {
         assert!(!scene.hits.iter().any(|hit| hit.id.starts_with("donate")));
         assert!(scene.hits.iter().any(|hit| hit.id == "url:https://github.com/SpamToSats/spam-to-sats"));
         assert!(scene.hits.iter().any(|hit| hit.id == "url:https://spamtosats.com"));
+        assert!(scene.hits.iter().any(|hit| hit.id == "url:https://github.com/SpamToSats/spam-to-sats/blob/main/PRIVACY.md"));
         g.donate_open = true;
         let bytes = ui::render(&mut g, 680.0, T, -1);
         draw::inspect(&bytes).unwrap();
