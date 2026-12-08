@@ -62,7 +62,7 @@ fn centered_modal_captures_both_columns_and_its_controls_work() {
             ui::render_viewport(&mut g, 800.0, h, T + 1, -1);
             tap(&mut g, "era_card_ok", T + 2);
             assert!(g.era_card_seen);
-            #[cfg(not(feature = "ios_app"))]
+            #[cfg(not(feature = "no_donations"))]
             {
                 g.donate_open = true;
                 ui::render_viewport(&mut g, 800.0, h, T + 3, -1);

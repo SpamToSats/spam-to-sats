@@ -712,7 +712,10 @@ pub fn more(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         ("attacklab", Icon::Bolt, g.t("Ataque 51 %", "51% attack"), if crate::attack::available(g) { g.t("Puedes atacar ahora", "You can attack now") } else if g.attack.phase == crate::attack::Phase::Running { g.t("Ataque en marcha", "Attack under way") } else if crate::attack::unlocked(g) { g.t("Minijuego: el lado oscuro", "Minigame: the dark side") } else { g.t("Bloque 523.000 (2018)", "Block 523,000 (2018)") }),
         ("settings", Icon::Gear, g.t("Ajustes", "Settings"), g.t("Idioma, sonido, copia", "Language, sound, backup")),
         ("url:https://github.com/SpamToSats/spam-to-sats", Icon::Link, "GitHub ↗".into(), g.t("Código fuente · MIT", "Source code · MIT")),
-        #[cfg(not(feature = "ios_app"))]
+        // The app links to the browser version; the browser version is already there.
+        #[cfg(not(target_arch = "wasm32"))]
+        ("url:https://spamtosats.com", Icon::Net, "spamtosats.com ↗".into(), g.t("Juega en el navegador", "Play in the browser")),
+        #[cfg(not(feature = "no_donations"))]
         ("donate", Icon::Coins, g.t("Donar", "Donate"), g.t("Apoya el juego con bitcoin", "Support the game with bitcoin")),
     ];
     let items: Vec<_> = items.into_iter().filter(|(id, ..)| *id != "donate" || !DONATION_BTC.is_empty()).collect();

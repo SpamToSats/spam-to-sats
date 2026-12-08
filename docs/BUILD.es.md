@@ -69,8 +69,8 @@ Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe conte
 Comprobar e instalar la APK generada:
 
 ```sh
-java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.8.apk
-adb install -r out/Spam-to-Sats-1.0.8.apk
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.9.apk
+adb install -r out/Spam-to-Sats-1.0.9.apk
 ```
 
 `adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.
@@ -87,7 +87,7 @@ No se genera una IPA con los scripts de este repositorio. Existe un adaptador en
 4. Añade `GameViewController.swift` y configúralo como controlador inicial.
 5. Configura la firma y el destino iOS, compila y prueba primero en simulador y después en dispositivo.
 
-El script activa la opción de compilación Rust `ios_app`: la dirección, el QR, el botón de donaciones y sus acciones quedan excluidos del módulo WASM para iOS. Android y la web normal (`out/web/`) conservan las donaciones, incluso al abrir esa web en Safari.
+El script activa la opción de compilación Rust `ios_app`, que incluye `no_donations`: la dirección, el QR, el botón de donaciones y sus acciones quedan excluidos del módulo WASM para iOS. Android también se compila con `no_donations`. Solo la web normal (`out/web/`) conserva las donaciones, incluso al abrir esa web en Safari.
 
 Es un punto de partida sin verificar, no un port terminado. Hay que comprobar arranque de WASM, audio, guardado/importación/exportación, enlaces externos y áreas seguras de la pantalla. El repositorio no contiene un `.xcodeproj`, una configuración de firma Apple ni una IPA. Los detalles de integración están en [BUILD-IOS.md](BUILD-IOS.md). También se puede abrir la versión alojada por HTTPS en Safari, cuyo comportamiento no se ha probado aquí.
 

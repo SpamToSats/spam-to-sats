@@ -8,7 +8,7 @@ pub mod code;
 pub mod code_src;
 pub mod data;
 pub mod draw;
-#[cfg(not(feature = "ios_app"))]
+#[cfg(not(feature = "no_donations"))]
 pub mod donation_qr;
 pub mod fees_data;
 pub mod forknet;

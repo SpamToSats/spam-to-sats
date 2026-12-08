@@ -18,10 +18,11 @@ impl L {
     }
 }
 /// Bitcoin address for donations to the author. Empty: the game shows no
-/// donation entry at all.
-#[cfg(not(feature = "ios_app"))]
+/// donation entry at all. Only the browser build has it: store builds
+/// (Android, iOS) enable `no_donations`.
+#[cfg(not(feature = "no_donations"))]
 pub const DONATION_BTC: &str = "bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv";
-#[cfg(feature = "ios_app")]
+#[cfg(feature = "no_donations")]
 pub const DONATION_BTC: &str = "";
 
 #[cfg(not(any(feature = "only_es", feature = "only_en")))]

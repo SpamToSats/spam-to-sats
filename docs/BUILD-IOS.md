@@ -10,7 +10,7 @@ There is no native iOS port or Xcode project in this repository. There is an exp
 - The signing configuration required by Xcode for the device or distribution method you choose.
 - Rust with the `wasm32-unknown-unknown` target to prepare the iOS resources: run `bash ios/build.sh` from the repository root, then copy `out/ios/web/` to the Mac.
 
-The iOS build enables the Rust feature `ios_app`, which excludes the donation address, QR, menu entry and actions from its WebAssembly module. Use `out/ios/web/` for the app bundle. The ordinary `out/web/` build and Android keep donations; opening the ordinary web version in Safari also keeps them.
+The iOS build enables the Rust feature `ios_app`, which implies `no_donations` and excludes the donation address, QR, menu entry and actions from its WebAssembly module. Use `out/ios/web/` for the app bundle. Android is also built with `no_donations`. Only the ordinary `out/web/` build keeps donations; opening it in Safari also keeps them.
 
 The shared web regression suite can check these resources, including the absence of the donation menu:
 

@@ -42,6 +42,6 @@ bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv
 
 ![QR de donaciones Bitcoin](docs/donation-qr.png)
 
-La misma dirección y el QR están en Android y en el juego web, en **Más → Donar**. La compilación de la app para iOS excluye las donaciones. El juego no guarda fondos ni envía pagos: la donación se realiza desde el monedero.
+La misma dirección y el QR están en el juego web, en **Más → Donar**. Las compilaciones de Android e iOS excluyen las donaciones (opción Rust `no_donations`), porque las tiendas de apps no las permiten; su menú **Más** enlaza a este repositorio y al juego web. El juego no guarda fondos ni envía pagos: la donación se realiza desde el monedero.
 
 Es una simulación para aprender. Nada de lo que contiene es consejo financiero, y nada en él mina, guarda ni mueve bitcoin de verdad.

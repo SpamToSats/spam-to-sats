@@ -1,6 +1,6 @@
 [package]
 name = "hash_atlas"
-version = "1.0.8"
+version = "1.0.9"
 edition = "2021"
 license = "MIT"
 
@@ -17,8 +17,11 @@ jni = "0.21"
 wasmi = "0.46"
 
 [features]
+# Builds without the donation address, QR, menu entry and actions: the
+# Android app (Google Play does not allow them) and the iOS app.
+no_donations = []
 # The WKWebView app uses a separate WebAssembly build without donations.
-ios_app = []
+ios_app = ["no_donations"]
 # One-language builds for when every byte counts (an inscription): the other
 # language's text is left out of the binary.
 only_es = []

@@ -60,7 +60,7 @@ bc1q5gtv4zkzrd9t3hk5nnfx6v773km4a3v56s8dhv
 
 ![Bitcoin donation QR](docs/donation-qr.png)
 
-The same address and QR are available in Android and the web game under **More → Donate**. The iOS app build excludes donations. The game does not hold funds or send payments; the wallet handles the donation.
+The same address and QR are available in the web game under **More → Donate**. The Android and iOS app builds exclude donations (Rust feature `no_donations`), because the app stores do not allow them; their **More** menu links to this repository and to the web game instead. The game does not hold funds or send payments; the wallet handles the donation.
 
 To change the donation destination, edit `DONATION_BTC` in `src/data.rs`, update the address in both README files, then regenerate and check the QR:
 

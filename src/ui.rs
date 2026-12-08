@@ -161,7 +161,7 @@ pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Ve
         modal.hits.clear();
         halving_card(g, &mut modal, mh, now);
     }
-    #[cfg(not(feature = "ios_app"))]
+    #[cfg(not(feature = "no_donations"))]
     if g.donate_open && !DONATION_BTC.is_empty() {
         modal.hits.clear();
         donate_card(g, &mut modal, mh);
@@ -838,19 +838,19 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             g.goal_flash = now;
             "click".into()
         }
-        #[cfg(not(feature = "ios_app"))]
+        #[cfg(not(feature = "no_donations"))]
         "donate" => {
             g.donate_open = !DONATION_BTC.is_empty();
             "click".into()
         }
-        #[cfg(not(feature = "ios_app"))]
+        #[cfg(not(feature = "no_donations"))]
         "donate:ok" => {
             g.donate_open = false;
             "click".into()
         }
-        #[cfg(not(feature = "ios_app"))]
+        #[cfg(not(feature = "no_donations"))]
         "donate:copy" => format!("copy:{DONATION_BTC}"),
-        #[cfg(not(feature = "ios_app"))]
+        #[cfg(not(feature = "no_donations"))]
         "donate:pay" => format!("url:bitcoin:{DONATION_BTC}"),
         "mature:open" => {
             g.mature_open = true;
@@ -1303,7 +1303,7 @@ pub fn back(g: &mut Game, now: i64) -> (bool, String) {
 }
 
 /// The author's donation address: to copy, or to open in a wallet.
-#[cfg(not(feature = "ios_app"))]
+#[cfg(not(feature = "no_donations"))]
 fn donate_card(g: &mut Game, s: &mut Scene, h: f32) {
     let en = g.en();
     let text = if en {

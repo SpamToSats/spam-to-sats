@@ -54,7 +54,8 @@ fi
 echo "== 3/6 native library (aarch64-linux-android)"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
-cargo build --release --target aarch64-linux-android
+# Google Play does not allow the donation screen: the APK is built without it.
+cargo build --release --target aarch64-linux-android --features no_donations
 
 echo "== 4/6 java + dex"
 rm -rf "$STAGE"; mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/manifest" "$STAGE/lib/arm64-v8a"
