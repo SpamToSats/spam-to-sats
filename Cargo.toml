@@ -14,7 +14,7 @@ atlas_core = { path = "core" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jni = "0.21"
-wasmi = "0.46"
+wasmi = { version = "0.46", default-features = false, features = ["std"] }
 
 [features]
 # Builds without the donation address, QR, menu entry and actions: the

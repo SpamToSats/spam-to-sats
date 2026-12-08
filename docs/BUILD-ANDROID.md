@@ -65,10 +65,10 @@ The version is read from `android:versionName` in `android/AndroidManifest.xml`.
 
 ## Narration
 
-The `.ogg` files in `android/assets/vo/` are in the repository. To regenerate one after changing a film's text:
+The `.ogg` files in `android/assets/vo/<lang>/` (`en/`, `es/`) are encoded in Opus mono voice. To regenerate one or both languages after changing a film's text:
 
 ```sh
-python3 tools/narrate.py --only <film id>     # needs Piper and a voice model, see the script's header
+python3 tools/narrate.py --lang all --codec opus --only <film id>     # supports --engine edge or --engine piper
 ```
 
 ## Installing

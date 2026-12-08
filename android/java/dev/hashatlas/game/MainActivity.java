@@ -7,8 +7,10 @@ import android.content.pm.ActivityInfo;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.media.SoundPool;
 import android.net.Uri;
 import android.os.Bundle;
@@ -52,6 +54,10 @@ public final class MainActivity extends Activity {
     private String errorText, pendingEvent;
     private MediaPlayer voice;
     private boolean voicePrepared, voiceDone;
+    private float voiceRate = 1.0f;
+    private AudioManager audioManager;
+    private AudioFocusRequest voiceFocus;
+    private boolean focusHeld, focusDucked;
     /** The player pressed Pause on a film: coming back from the background must not undo it. */
     private boolean userPaused;
 
@@ -70,9 +76,9 @@ public final class MainActivity extends Activity {
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         view = new GameView();
         setContentView(edgeToEdge(view));
-        if (android.os.Build.VERSION.SDK_INT >= 36) {
-            // Android 16 no longer calls onBackPressed(): back arrives here.
-            // Older versions ignore this callback and keep using onBackPressed().
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            // Android 13+ predictive back / Android 16 required callback.
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
                         if (!gameBack()) moveTaskToBack(true);
@@ -105,11 +111,15 @@ public final class MainActivity extends Activity {
             sTap = load("media/tap.wav"); sBuy = load("media/buy.wav");
             sReward = load("media/reward.wav"); sClick = load("media/click.wav");
             sDeny = load("media/deny.wav"); sEra = load("media/era.wav");
-            sFan = load("media/room_fan.wav"); sAsic = load("media/room_asic.wav");
+            sFan = loadFirst("media/room_fan.ogg", "media/room_fan.wav");
+            sAsic = loadFirst("media/room_asic.ogg", "media/room_asic.wav");
         } catch (IOException e) { android.util.Log.w("SpamToSats", "sfx", e); }
     }
     private int load(String name) throws IOException {
         try (AssetFileDescriptor fd = getAssets().openFd(name)) { return sfx.load(fd, 1); }
+    }
+    private int loadFirst(String primary, String fallback) throws IOException {
+        try { return load(primary); } catch (IOException e) { return load(fallback); }
     }
     private void applyFlags() {
         int f = Native.flags();
@@ -119,6 +129,8 @@ public final class MainActivity extends Activity {
         if (!soundOn) stopVoice();
         fullscreen = (f & 8) != 0;
         applyFullscreen();
+        int voCode = (f >> 6) & 3;
+        voiceRate = voCode == 1 ? 1.25f : voCode == 2 ? 1.5f : 1.0f;
         int wantedOrientation = (f >> 4) & 3;
         if (wantedOrientation != orientation) {
             orientation = wantedOrientation;
@@ -155,7 +167,7 @@ public final class MainActivity extends Activity {
     private void roomTone(long now) {
         if (sfx == null || now - roomAt < 100) return;
         roomAt = now;
-        int a = paused || !ready || busy ? 0 : Native.ambience();
+        int a = paused || !ready || busy || focusDucked ? 0 : Native.ambience();
         int kind = a & 0xff;
         float want = ((a >> 8) & 0xff) / 100f, rate = ((a >> 16) & 0xff) / 100f;
         if (kind != roomKind && roomStream != 0) {
@@ -181,20 +193,26 @@ public final class MainActivity extends Activity {
         if (sfx != null && roomStream != 0) sfx.stop(roomStream);
         roomStream = 0; roomKind = 0; roomVol = 0f;
     }
-    private void play(int id, float vol) {
-        if (soundOn && sfx != null && id != 0) sfx.play(id, vol, vol, 1, 0, 1f);
+    private void play(int id, float vol, float jitter) {
+        if (soundOn && sfx != null && id != 0) {
+            float rate = jitter > 0f ? 1f + (java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 2f - 1f) * jitter : 1f;
+            sfx.play(id, vol, vol, 1, 0, Math.max(0.5f, Math.min(2f, rate)));
+        }
+    }
+    private void haptic(int kind) {
+        if (haptics && view != null) view.performHapticFeedback(kind);
     }
 
     /** Events returned by the game. Only player actions make sounds. */
     private void act(String e) {
         if (e == null || e.isEmpty() || e.equals("ok")) return;
         switch (e) {
-            case "tap": play(sTap, 0.22f); return;
-            case "reward": play(sReward, 0.5f); return;
-            case "buy": play(sBuy, 0.35f); return;
-            case "click": play(sClick, 0.25f); return;
-            case "deny": play(sDeny, 0.22f); return;
-            case "era": play(sEra, 0.45f); return;
+            case "tap": play(sTap, 0.22f, 0.05f); return;
+            case "reward": play(sReward, 0.5f, 0.02f); return;
+            case "buy": play(sBuy, 0.35f, 0.03f); haptic(HapticFeedbackConstants.VIRTUAL_KEY); return;
+            case "click": play(sClick, 0.25f, 0.04f); return;
+            case "deny": play(sDeny, 0.22f, 0.0f); haptic(android.os.Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS); return;
+            case "era": play(sEra, 0.45f, 0.0f); haptic(HapticFeedbackConstants.LONG_PRESS); return;
         }
         if (e.startsWith("sound:")) { applyFlags(); return; }
         if (e.startsWith("vo:")) { voiceCommand(e.substring(3)); return; }
@@ -242,23 +260,98 @@ public final class MainActivity extends Activity {
     private String tr(String es, String en) { return "es".equals(Native.uiLang()) ? es : en; }
 
     // ---- Narration ----------------------------------------------------
+    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            focusDucked = true;
+            if (voice != null && voicePrepared && voice.isPlaying()) voice.pause();
+            stopRoomTone();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            if (voice != null && voicePrepared) voice.setVolume(0.25f, 0.25f);
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            focusDucked = false;
+            if (voice != null && voicePrepared) {
+                voice.setVolume(1f, 1f);
+                if (!paused && !userPaused && !voiceDone) startVoice(voice);
+            }
+        }
+    };
+    private boolean requestVoiceFocus() {
+        if (audioManager == null) return true;
+        if (focusHeld) return true;
+        AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+        voiceFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs).setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener(focusListener, handler).build();
+        focusHeld = audioManager.requestAudioFocus(voiceFocus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if (focusHeld) focusDucked = false;
+        return focusHeld;
+    }
+    private void abandonVoiceFocus() {
+        if (audioManager != null && voiceFocus != null && focusHeld) {
+            try { audioManager.abandonAudioFocusRequest(voiceFocus); } catch (Exception ignored) {}
+        }
+        focusHeld = false;
+        focusDucked = false;
+    }
+    private void applyVoiceRate(MediaPlayer m) {
+        if (m == null) return;
+        try {
+            PlaybackParams pp = m.getPlaybackParams();
+            pp.setSpeed(voiceRate);
+            m.setPlaybackParams(pp);
+        } catch (Exception ignored) {}
+    }
+    private void startVoice(MediaPlayer m) {
+        if (m == null) return;
+        applyVoiceRate(m);
+        if (!m.isPlaying()) m.start();
+    }
+    private AssetFileDescriptor openVoiceAsset(String spec) throws IOException {
+        if (spec.indexOf('/') < 0) {
+            String lang = "es".equals(Native.uiLang()) ? "es" : "en";
+            try { return getAssets().openFd("vo/" + lang + "/" + spec + ".ogg"); } catch (IOException ignored) {}
+            if (!"en".equals(lang)) {
+                try { return getAssets().openFd("vo/en/" + spec + ".ogg"); } catch (IOException ignored) {}
+            }
+            return getAssets().openFd("vo/" + spec + ".ogg");
+        }
+        try { return getAssets().openFd("vo/" + spec + ".ogg"); } catch (IOException first) {
+            int slash = spec.indexOf('/');
+            String id = spec.substring(slash + 1);
+            try { return getAssets().openFd("vo/en/" + id + ".ogg"); } catch (IOException second) {
+                return getAssets().openFd("vo/" + id + ".ogg");
+            }
+        }
+    }
     private void voiceCommand(String cmd) {
+        if (cmd.startsWith("rate:")) {
+            try { voiceRate = Math.max(0.75f, Math.min(2.0f, Integer.parseInt(cmd.substring(5)) / 100f)); } catch (Exception ignored) {}
+            if (voice != null && voicePrepared && voice.isPlaying()) applyVoiceRate(voice);
+            return;
+        }
         if (cmd.startsWith("play:")) {
             stopVoice();
             if (!soundOn) return;
-            String id = cmd.substring(5);
-            try (AssetFileDescriptor fd = getAssets().openFd("vo/" + id + ".ogg")) {
+            String spec = cmd.substring(5);
+            int at = spec.indexOf('@');
+            if (at > 0) {
+                try { voiceRate = Math.max(0.75f, Math.min(2.0f, Integer.parseInt(spec.substring(at + 1)) / 100f)); } catch (Exception ignored) {}
+                spec = spec.substring(0, at);
+            }
+            if (!requestVoiceFocus()) return;
+            try (AssetFileDescriptor fd = openVoiceAsset(spec)) {
                 MediaPlayer p = new MediaPlayer();
                 voice = p; voicePrepared = false; voiceDone = false; userPaused = false;
                 p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                 p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
-                p.setOnPreparedListener(m -> { if (voice == m) { voicePrepared = true; if (!paused && !userPaused) m.start(); } });
-                p.setOnCompletionListener(m -> { if (voice == m) voiceDone = true; });
+                p.setOnPreparedListener(m -> { if (voice == m) { voicePrepared = true; if (!paused && !userPaused && !focusDucked) startVoice(m); } });
+                p.setOnCompletionListener(m -> { if (voice == m) { voiceDone = true; abandonVoiceFocus(); } });
                 p.setOnErrorListener((m, w, x) -> { if (voice == m) stopVoice(); return true; });
                 p.prepareAsync();
             } catch (Exception ex) {
-                android.util.Log.w("SpamToSats", "narration " + id, ex);
+                android.util.Log.w("SpamToSats", "narration " + spec, ex);
                 stopVoice();
             }
         } else if (cmd.startsWith("seek:")) {
@@ -269,7 +362,7 @@ public final class MainActivity extends Activity {
                     voice.seekTo(Integer.parseInt(p[2]));
                     voiceDone = false;
                     userPaused = !"1".equals(p[1]);
-                    if (!userPaused && !paused) voice.start();
+                    if (!userPaused && !paused && requestVoiceFocus()) startVoice(voice);
                 } catch (Exception ignored) {}
             }
         } else if (cmd.equals("pause")) {
@@ -277,7 +370,7 @@ public final class MainActivity extends Activity {
             if (voice != null && voicePrepared && voice.isPlaying()) voice.pause();
         } else if (cmd.equals("resume")) {
             userPaused = false;
-            if (voice != null && voicePrepared && !voiceDone && !paused) voice.start();
+            if (voice != null && voicePrepared && !voiceDone && !paused && requestVoiceFocus()) startVoice(voice);
         } else if (cmd.equals("stop")) {
             stopVoice();
         }
@@ -285,6 +378,7 @@ public final class MainActivity extends Activity {
     private void stopVoice() {
         if (voice != null) { try { voice.release(); } catch (Exception ignored) {} }
         voice = null; voicePrepared = false; voiceDone = false; userPaused = false;
+        abandonVoiceFocus();
     }
     /** Narration position for the game clock: -1 = none, so the game uses its own clock. */
     private long voicePos() {
@@ -313,6 +407,7 @@ public final class MainActivity extends Activity {
             NodeAlert.schedule(this, Native.nodeAlert(), "es".equals(Native.uiLang()));
         }
         if (voice != null && voicePrepared && voice.isPlaying()) voice.pause();
+        abandonVoiceFocus();
         stopRoomTone();
         super.onPause();
     }
@@ -331,7 +426,7 @@ public final class MainActivity extends Activity {
             }
         }
         // Only what the system paused is resumed; a film the player paused stays paused.
-        if (voice != null && voicePrepared && !voiceDone && !userPaused) voice.start();
+        if (voice != null && voicePrepared && !voiceDone && !userPaused && requestVoiceFocus()) startVoice(voice);
         pausedAt = 0;
         if (view != null) view.postInvalidateOnAnimation();
     }

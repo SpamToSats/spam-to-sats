@@ -93,10 +93,24 @@ mod android {
     pub extern "system" fn Java_dev_hashatlas_game_Native_ambience(_: JNIEnv, _: JClass) -> jint {
         with(|g| ambience::sound(g)).unwrap_or(0)
     }
-    /// Bit flags for the bridge: 1 sound, 2 haptics, 4 keep the screen awake, 8 full screen.
+    /// Bit flags for the bridge: 1 sound, 2 haptics, 4 keep awake, 8 fullscreen,
+    /// bits 4..5 orientation (0..2), bits 6..7 narration speed (0: 1×, 1: 1.25×, 2: 1.5×).
     #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_flags(_: JNIEnv, _: JClass) -> jint {
-        with(|g| (!g.p.muted) as jint | ((g.p.haptics as jint) << 1) | ((g.p.awake as jint) << 2) | ((g.p.fullscreen as jint) << 3) | ((if g.p.orientation <= 2 { g.p.orientation as jint } else { 0 }) << 4)).unwrap_or(3)
+        with(|g| {
+            let vo = match g.p.vo_speed {
+                125 => 1,
+                150 => 2,
+                _ => 0,
+            };
+            (!g.p.muted) as jint
+                | ((g.p.haptics as jint) << 1)
+                | ((g.p.awake as jint) << 2)
+                | ((g.p.fullscreen as jint) << 3)
+                | ((if g.p.orientation <= 2 { g.p.orientation as jint } else { 0 }) << 4)
+                | (vo << 6)
+        })
+        .unwrap_or(3)
     }
     #[no_mangle]
     pub extern "system" fn Java_dev_hashatlas_game_Native_down(e: JNIEnv, _: JClass, x: jfloat, y: jfloat, now: jlong) -> jstring {

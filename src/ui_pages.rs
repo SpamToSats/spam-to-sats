@@ -525,6 +525,45 @@ fn nodes(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
         }
         y += ch + 8.0;
     }
+    if g.mempool_policy_open() {
+        y = section(s, y + 4.0, if en { "BLOCK TEMPLATE · MEMPOOL POLICY" } else { "PLANTILLA DE BLOQUE · MEMPOOL" });
+        let cur = g.s.mempool_policy.min(2);
+        let bw = (WW - 12.0) / 3.0;
+        let opts: [(u8, &str, &str); 3] = [
+            (0, if en { "Standard" } else { "Estándar" }, "×1.00"),
+            (1, if en { "Max sat/vB" } else { "Máx. sat/vB" }, "+8 % · +0.18 s"),
+            (2, if en { "Compact" } else { "Compacto" }, "−8 % · −0.22 s"),
+        ];
+        for (idx, (p, label, sub)) in opts.iter().enumerate() {
+            let bx = X + idx as f32 * (bw + 6.0);
+            let on = cur == *p;
+            let col = if on { AMBER } else { SOFT };
+            s.rect(bx, y, bw, 46.0, 8.0, if on { "#241A09" } else { BG2 });
+            s.stroke_rect(bx + 0.5, y + 0.5, bw - 1.0, 45.0, 8.0, if on { 1.5 } else { 1.0 }, if on { AMBER } else { "#1A2434" });
+            s.text_w(bx + bw / 2.0, y + 20.0, 11.5, 3, if on { TEXT } else { SOFT }, label, bw - 10.0);
+            s.text_w(bx + bw / 2.0, y + 36.0, 8.5, 4, col, sub, bw - 10.0);
+            s.hit_named(bx, y, bw, 46.0, &format!("mempool:{p}"), label);
+        }
+        y += 54.0;
+        let desc = match cur {
+            1 => if en {
+                "Packs the highest sat/vB transactions up to full block weight: +8% fees, slightly slower validation/relay (+0.18 s)."
+            } else {
+                "Empaqueta las transacciones con más sat/vB hasta llenar el peso del bloque: +8 % comisiones, propagación algo más lenta (+0,18 s)."
+            },
+            2 => if en {
+                "Smaller, faster-propagating templates: −8% fees, quicker relay (−0.22 s) and fewer stale blocks."
+            } else {
+                "Bloques más ligeros que viajan más rápido: −8 % comisiones, menor latencia (−0,22 s) y menos huérfanos."
+            },
+            _ => if en {
+                "Default Bitcoin Core mempool selection: balanced fee rate (sat/vB) and propagation speed."
+            } else {
+                "Selección estándar de Bitcoin Core: equilibrio entre comisión (sat/vB) y velocidad de propagación."
+            },
+        };
+        y = s.para(X + 2.0, y + 4.0, 10.5, 14.5, 58, 4, DIM, desc) + 4.0;
+    }
     y + 2.0
 }
 
@@ -859,7 +898,7 @@ pub fn achievements(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
 
 pub fn films(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     let en = g.en();
-    let mut y = title(s, if en { "CINEMA · ENGLISH AUDIO" } else { "CINE · AUDIO EN INGLÉS" }, if en { "Screening room" } else { "Cinemateca" });
+    let mut y = title(s, if en { "CINEMA · ES / EN AUDIO" } else { "CINE · AUDIO ES / EN" }, if en { "Screening room" } else { "Cinemateca" });
     y = s.para(X + 2.0, y + 4.0, 11.5, 16.0, 54, 9, SOFT, if en { "Every era has two films: one sets up the problem and sends you to try it; the other, at the end, tells what really happened." } else { "Cada era tiene dos cinemáticas: una plantea el problema y te lleva a probarlo; la otra, al final, cuenta lo que pasó de verdad." }) + 4.0;
     // In the order of the campaign: each era's opening film, then its closing one.
     let mut list: Vec<&crate::cinema::Film> = crate::cinema::all_films().collect();
@@ -1066,16 +1105,25 @@ pub fn glossary(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     let unlocked = GLOSSARY.iter().filter(|e| e.era <= g.s.era).count();
     let mut y = title(s, if en { "GLOSSARY" } else { "GLOSARIO" }, &format!("{} · {}/{}", if en { "Glossary" } else { "Glosario" }, unlocked, GLOSSARY.len()));
     y = s.para(X + 2.0, y + 4.0, 11.5, 16.0, 54, 2, SOFT, if en { "Ideas appear here as the campaign introduces them." } else { "Las ideas aparecen aquí a medida que la campaña las presenta." }) + 4.0;
-    for e in GLOSSARY {
+    for (gi, e) in GLOSSARY.iter().enumerate() {
         if e.era <= g.s.era {
             let lines = wrap(e.text.get(en), 54);
-            let ch = 38.0 + lines.len() as f32 * 15.5;
+            let key = format!("g:{gi}");
+            let long = lines.len() > 2;
+            let open = !long || g.expanded_card.as_deref() == Some(key.as_str());
+            let shown = if open { lines.len() } else { 2 };
+            let ch = 38.0 + shown as f32 * 15.5 + if long { 20.0 } else { 0.0 };
             s.card(X, y, WW, ch, CYAN);
             s.text_w(X + 14.0, y + 24.0, 14.0, 1, CYAN, e.term.get(en), WW - 28.0);
             let mut yy = y + 43.0;
-            for l in lines {
-                s.text(X + 14.0, yy, 11.0, 0, TEXT, &l);
+            for l in lines.iter().take(shown) {
+                s.text(X + 14.0, yy, 11.0, 0, TEXT, l);
                 yy += 15.5;
+            }
+            if long {
+                let lbl = if open { if en { "Hide ▴" } else { "Ocultar ▴" } } else if en { "Read more ▾" } else { "Leer más ▾" };
+                s.text(X + 14.0, yy + 3.0, 10.0, 1, CYAN, lbl);
+                s.hit_named(X, y, WW, ch, &format!("card:toggle:{key}"), &format!("{} · {lbl}", e.term.get(en)));
             }
             y += ch + 8.0;
         } else {
@@ -1101,10 +1149,16 @@ pub fn stats(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         y += 80.0;
     }
     let days = (g.last_real - g.s.started_at) as f64 / 86_400_000.0;
+    let best_hash = if g.s.best_zero_bits > 0 {
+        format!("{}b · {}…", g.s.best_zero_bits, &g.s.best_hash_hex[..g.s.best_hash_hex.len().min(6)])
+    } else {
+        "—".to_string()
+    };
     let tiles = [
         (g.t("DÍAS DE CAMPAÑA", "CAMPAIGN DAYS"), format!("{:.1}", days.max(0.0)), TEXT),
         (g.t("ERA", "ERA"), format!("{}/{}", g.s.era + 1, ERAS.len()), AMBER),
         (g.t("HASHES A MANO", "HASHES BY HAND"), fmt_int(g.s.manual_hashes, en), AMBER),
+        (g.t("MEJOR HASH REAL", "BEST REAL HASH"), best_hash, GREEN),
         (g.t("MEJOR COMBO", "BEST COMBO"), format!("×{}", g.s.best_combo), GREEN),
         (g.t("CORREOS ENVIADOS", "EMAILS SENT"), fmt_int(g.s.emails_total, en), CYAN),
         (g.t("BLOQUES DEL TALLER", "WORKSHOP BLOCKS"), g.s.chain_best.to_string(), CYAN),
@@ -1147,10 +1201,14 @@ pub fn library(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     let en = g.en();
     let mut y = title(s, if en { "LIBRARY" } else { "BIBLIOTECA" }, if en { "What each upgrade is" } else { "Qué es cada mejora" });
     y = s.para(X + 2.0, y + 4.0, 11.5, 16.0, 54, 3, SOFT, if en { "The real-world story behind each research project and each machine. Entries appear when you reach their era." } else { "La historia real detrás de cada investigación y de cada máquina. Las entradas aparecen al llegar a su era." }) + 4.0;
-    let entry = |s: &mut Scene, y: &mut f32, name: &str, sub: &str, id: &str, col: &str, owned: bool| {
+    let entry = |g: &Game, s: &mut Scene, y: &mut f32, name: &str, sub: &str, id: &str, col: &str, owned: bool| {
         let Some(l) = learn(id) else { return };
         let lines = wrap(l.get(en), 54);
-        let ch = 50.0 + lines.len() as f32 * 15.5;
+        let key = format!("lib:{id}");
+        let long = lines.len() > 2;
+        let open = !long || g.expanded_card.as_deref() == Some(key.as_str());
+        let shown = if open { lines.len() } else { 2 };
+        let ch = 50.0 + shown as f32 * 15.5 + if long { 20.0 } else { 0.0 };
         s.card(X, *y, WW, ch, col);
         s.text_w(X + 14.0, *y + 23.0, 14.0, 1, col, name, WW - 110.0);
         if owned {
@@ -1158,9 +1216,14 @@ pub fn library(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         }
         s.text_w(X + 14.0, *y + 38.0, 9.0, 2, DIM, sub, WW - 28.0);
         let mut yy = *y + 56.0;
-        for line in lines {
-            s.text(X + 14.0, yy, 11.0, 0, TEXT, &line);
+        for line in lines.iter().take(shown) {
+            s.text(X + 14.0, yy, 11.0, 0, TEXT, line);
             yy += 15.5;
+        }
+        if long {
+            let lbl = if open { if en { "Hide ▴" } else { "Ocultar ▴" } } else if en { "Read more ▾" } else { "Leer más ▾" };
+            s.text(X + 14.0, yy + 3.0, 10.0, 1, col, lbl);
+            s.hit_named(X, *y, WW, ch, &format!("card:toggle:{key}"), &format!("{name} · {lbl}"));
         }
         *y += ch + 8.0;
     };
@@ -1168,7 +1231,7 @@ pub fn library(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     let mut locked = 0;
     for r in RESEARCH {
         if r.era <= g.s.era {
-            entry(s, &mut y, r.title.get(en), &format!("{} · {}", ERAS[r.era].year, r.effect_text.get(en)), r.id, CYAN, g.has(r.id));
+            entry(g, s, &mut y, r.title.get(en), &format!("{} · {}", ERAS[r.era].year, r.effect_text.get(en)), r.id, CYAN, g.has(r.id));
         } else {
             locked += 1;
         }
@@ -1176,7 +1239,7 @@ pub fn library(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     y = section(s, y, "HARDWARE");
     for (i, h) in HARDWARE.iter().enumerate() {
         if h.era <= g.s.era {
-            entry(s, &mut y, h.name.get(en), &format!("{} · {}", ERAS[h.era].year, h.note.get(en)), h.id, AMBER, g.s.hw[i] > 0);
+            entry(g, s, &mut y, h.name.get(en), &format!("{} · {}", ERAS[h.era].year, h.note.get(en)), h.id, AMBER, g.s.hw[i] > 0);
         } else {
             locked += 1;
         }
@@ -1249,11 +1312,10 @@ pub fn quizzes(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
     y + 10.0
 }
 
-/// The version the APK is built as, read from the Android manifest so that
-/// the number on screen can never fall behind the one that is installed.
+/// The version the APK is built as, extracted at build time from the Android
+/// manifest so the number on screen stays in sync without embedding the XML.
 pub fn app_version() -> &'static str {
-    let m = include_str!("../android/AndroidManifest.xml");
-    m.split("android:versionName=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("?")
+    env!("ATLAS_VERSION")
 }
 
 /// The clock speeds: choose one you own, or buy the next. Drawn inside the

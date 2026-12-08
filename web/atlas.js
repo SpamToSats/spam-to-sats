@@ -174,8 +174,9 @@
   window.addEventListener('resize', layout);
 
   // ---- Sound. Effects are small .wav files; the narration, one .ogg per film.
-  var actx = null, buffers = {}, voice = null, voiceDone = false, userPaused = false;
+  var actx = null, buffers = {}, voice = null, voiceDone = false, userPaused = false, voiceRate = 1.0;
   var VOL = { tap: 0.22, reward: 0.5, buy: 0.35, click: 0.25, deny: 0.22, era: 0.45 };
+  var JITTER = { tap: 0.05, click: 0.04, buy: 0.03, reward: 0.02 };
   function audio() {
     if (!actx && cfg.media && (window.AudioContext || window.webkitAudioContext)) {
       actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -190,18 +191,54 @@
   function sfx(n) {
     if (!actx || !buffers[n] || !(ex.ha_flags() & 1)) return;
     var s = actx.createBufferSource(), g = actx.createGain();
-    s.buffer = buffers[n]; g.gain.value = VOL[n]; s.connect(g); g.connect(actx.destination); s.start();
+    s.buffer = buffers[n];
+    var j = JITTER[n] || 0;
+    if (j && s.playbackRate) s.playbackRate.value = 1 + (Math.random() * 2 - 1) * j;
+    g.gain.value = VOL[n]; s.connect(g); g.connect(actx.destination); s.start();
+  }
+  function voiceUrl(spec) {
+    var rel = cfg.vo + spec + '.ogg';
+    return cfg.assets && cfg.assets[rel] ? cfg.assets[rel] : rel;
   }
   function stopVoice() { if (voice) { voice.pause(); voice = null; } }
+  function startVoiceTrack(spec, triedFallback) {
+    var v = new Audio(voiceUrl(spec));
+    v.playbackRate = voiceRate;
+    voice = v; voiceDone = false; userPaused = false;
+    v.onended = function () { if (voice === v) voiceDone = true; };
+    v.onerror = function () {
+      if (voice !== v) return;
+      if (!triedFallback && spec.indexOf('/') > 0) {
+        var id = spec.slice(spec.indexOf('/') + 1);
+        startVoiceTrack(spec.indexOf('en/') === 0 ? id : 'en/' + id, true);
+      } else {
+        voice = null;
+      }
+    };
+    v.play().catch(function () { if (voice === v) voice = null; });
+  }
   function voiceCmd(c) {
+    if (c.indexOf('rate:') === 0) {
+      var r = (+c.slice(5)) / 100;
+      if (r >= 0.75 && r <= 2.0) { voiceRate = r; if (voice) voice.playbackRate = voiceRate; }
+      return;
+    }
     if (c.indexOf('play:') === 0) {
       stopVoice();
       if (!cfg.vo || !(ex.ha_flags() & 1)) return;
-      var v = new Audio(cfg.vo + c.slice(5) + '.ogg');
-      voice = v; voiceDone = false; userPaused = false;
-      v.onended = function () { if (voice === v) voiceDone = true; };
-      v.onerror = function () { if (voice === v) voice = null; };
-      v.play().catch(function () { if (voice === v) voice = null; });
+      var voCode = (ex.ha_flags() >> 6) & 3;
+      voiceRate = voCode === 1 ? 1.25 : voCode === 2 ? 1.5 : 1.0;
+      var spec = c.slice(5), at = spec.indexOf('@');
+      if (at > 0) {
+        var r2 = (+spec.slice(at + 1)) / 100;
+        if (r2 >= 0.75 && r2 <= 2.0) voiceRate = r2;
+        spec = spec.slice(0, at);
+      }
+      if (spec.indexOf('/') < 0) {
+        var lang = ex.ha_lang ? outText(ex.ha_lang()) : 'en';
+        spec = (lang === 'es' ? 'es/' : 'en/') + spec;
+      }
+      startVoiceTrack(spec, false);
     } else if (c.indexOf('seek:') === 0) {
       var p = c.split(':');
       if (voice && p.length === 3) {
@@ -209,7 +246,7 @@
         if (!userPaused) voice.play().catch(function () {});
       }
     } else if (c === 'pause') { userPaused = true; if (voice) voice.pause(); }
-    else if (c === 'resume') { userPaused = false; if (voice && !voiceDone) voice.play().catch(function () {}); }
+    else if (c === 'resume') { userPaused = false; if (voice && !voiceDone) { voice.playbackRate = voiceRate; voice.play().catch(function () {}); } }
     else if (c === 'stop') stopVoice();
   }
   function voicePos() {

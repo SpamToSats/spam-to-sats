@@ -27,8 +27,8 @@ It must be served over http(s): browsers do not load WebAssembly from `file://`.
 | `atlas.js` | 17 KB | painter, input, sound, storage |
 | `index.html` | under 1 KB | a canvas and the options |
 | `fonts/` | 0.6 MB | the five typefaces (optional) |
-| `media/` | 0.4 MB | sound effects (optional) |
-| `vo/` | 11 MB | narration of the films (optional) |
+| `media/` | 0.1 MB | sound effects (optional) |
+| `vo/` | 5.4 MB (Opus) | narration of the films per language (`vo/en/`, `vo/es/`, optional) |
 
 Enable brotli or gzip for `.wasm` on your server. To publish on GitHub Pages, push the contents of `out/web/` to the branch Pages serves.
 

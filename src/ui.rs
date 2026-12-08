@@ -55,10 +55,10 @@ pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Ve
         g.page_seen = g.page;
         g.page_at = now;
     }
-    let arriving = if g.p.reduced { 1.0 } else { ((now - g.page_at) as f32 / 190.0).clamp(0.0, 1.0) };
+    let arriving = if g.p.reduced { 1.0 } else { ((now - g.page_at) as f32 / 145.0).clamp(0.0, 1.0) };
     let arriving = crate::fx::ease_out(arriving);
     if arriving < 1.0 {
-        s.push(0.0, (1.0 - arriving) * 14.0, 0.0, 1.0);
+        s.push(0.0, (1.0 - arriving) * 10.0, 0.0, 1.0);
     }
     if scrolling {
         s.clip(0.0, HEADER_H, W, body_bottom - HEADER_H);
@@ -119,7 +119,7 @@ pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Ve
     }
     if arriving < 1.0 {
         s.pop();
-        s.rect(0.0, HEADER_H, W, body_bottom - HEADER_H, 0.0, &alpha("#05070B", 0.75 * (1.0 - arriving)));
+        s.rect(0.0, HEADER_H, W, body_bottom - HEADER_H, 0.0, &alpha("#05070B", 0.45 * (1.0 - arriving)));
     }
     if wide && scrolling {
         s.pop();
@@ -1215,6 +1215,15 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             } else if let Some(i) = id.strip_prefix("info:") {
                 g.info_open = if g.info_open.as_deref() == Some(i) { None } else { Some(i.to_string()) };
                 "click".into()
+            } else if let Some(k) = id.strip_prefix("card:toggle:") {
+                g.expanded_card = if g.expanded_card.as_deref() == Some(k) { None } else { Some(k.to_string()) };
+                "click".into()
+            } else if let Some(p) = id.strip_prefix("mempool:").and_then(|v| v.parse::<u8>().ok()) {
+                let changed = g.set_mempool_policy(p);
+                if changed {
+                    g.save(now);
+                }
+                ok(changed, "click")
             } else if let Some(c) = id.strip_prefix("dev:") {
                 ok(g.dev(c, now), "buy")
             } else if let Some(i) = id.strip_prefix("sats:sell:").and_then(|v| v.parse::<usize>().ok()) {

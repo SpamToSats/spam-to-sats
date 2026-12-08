@@ -38,17 +38,17 @@ def complete_page(wasm: bytes, js: str) -> tuple[str, dict]:
     assets, manifest = {}, {}
     types = {".ttf": "font/ttf", ".wav": "audio/wav", ".ogg": "audio/ogg", ".txt": "text/plain;charset=utf-8", ".json": "application/json"}
     for folder in ("fonts", "media", "vo"):
-        for file in sorted((Path(ROOT) / "android/assets" / folder).iterdir()):
-            if not file.is_file():
+        base = Path(ROOT) / "android/assets" / folder
+        for file in sorted(base.rglob("*")):
+            if not file.is_file() or file.suffix not in types:
                 continue
             data = file.read_bytes()
-            name = f"{folder}/{file.name}"
+            name = f"{folder}/{file.relative_to(base).as_posix()}"
             assets[name] = f"data:{types[file.suffix]};base64," + base64.b64encode(data).decode()
             manifest[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    # Keep the shared host unchanged. Fail if its three resource paths change.
+    # Keep the shared host unchanged. Fail if its resource paths change.
     for before, after in (
         ("fetch(cfg.media + n + '.wav')", "fetch(cfg.assets[cfg.media + n + '.wav'])"),
-        ("new Audio(cfg.vo + c.slice(5) + '.ogg')", "new Audio(cfg.assets[cfg.vo + c.slice(5) + '.ogg'])"),
         ("'url(' + cfg.fonts + f + '.ttf)'", "'url(' + cfg.assets[cfg.fonts + f + '.ttf'] + ')'"),
     ):
         if js.count(before) != 1:

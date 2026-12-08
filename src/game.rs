@@ -383,6 +383,11 @@ pub struct Save {
     /// Voices from history already heard (ids), and whether a new one waits.
     pub voices: Vec<String>,
     pub voice_new: bool,
+    /// Personal record: most leading zero bits achieved in a real manual hash.
+    pub best_zero_bits: u32,
+    pub best_hash_hex: String,
+    /// Own-template mempool strategy (0 standard, 1 max sat/vB, 2 compact/fast).
+    pub mempool_policy: u8,
 }
 /// Bumped when eras are inserted so older saves can be remapped.
 pub const DATA_REV: u32 = 7;
@@ -485,6 +490,10 @@ pub const FORK_FIXED: u64 = 225_454;
 pub const INTERVAL_EDGES: [f64; 7] = [2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0];
 
 
+fn default_vo_speed() -> u16 {
+    100
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
@@ -493,6 +502,9 @@ pub struct Prefs {
     pub reduced: bool,
     pub seen: Vec<String>,
     pub voice: bool,
+    /// Film playback speed in percent: 100 (1×), 125 (1.25×), 150 (1.5×).
+    #[serde(default = "default_vo_speed")]
+    pub vo_speed: u16,
     pub haptics: bool,
     pub awake: bool,
     /// Room tone: fans and machines, following what happens in the room.
@@ -513,7 +525,7 @@ pub struct Prefs {
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: true, offline_ticks: 2000, ui_interval_ms: 33 }
+        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, vo_speed: 100, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: true, offline_ticks: 2000, ui_interval_ms: 33 }
     }
 }
 
@@ -621,12 +633,19 @@ pub struct Game {
     pub mail_carry: f64,
     pub manual_pending: f64,
     pub overclock: f64,
+    /// Thermal buildup (0..1) while pushing manual overclock near its cap.
+    pub overclock_heat: f64,
+    /// Real timestamp until which thermal throttling cools the rack.
+    pub thermal_until: i64,
     pub combo: u32,
     pub last_tap: i64,
     pub pressed_at: i64,
     pub last_hash: [u8; 32],
     pub last_hash_ok: bool,
     pub last_hash_at: i64,
+    pub last_zero_bits: u32,
+    pub near_miss_at: i64,
+    pub near_miss_bits: u32,
     pub tap_count_session: u64,
     pub toast: Option<(String, i64, u8)>,
     pub away: Option<Away>,
@@ -650,6 +669,11 @@ pub struct Game {
     pub attempts: VecDeque<(u64, [u8; 32], bool, bool)>,
     /// Wallet value shown in the header (eases toward the real one).
     pub wallet_shown: f64,
+    /// Hash rate and share shown in the HUD (ease smoothly between updates).
+    pub rate_shown: f64,
+    pub share_shown: f32,
+    /// Expanded card id in long archive lists (Library / Glossary).
+    pub expanded_card: Option<String>,
     /// Wrong checkpoint answer to explain: (era, choice).
     pub quiz_note: Option<(usize, u8)>,
     pub buy_flash: i64,
@@ -772,12 +796,17 @@ impl Game {
             mail_carry: 0.0,
             manual_pending: 0.0,
             overclock: 0.0,
+            overclock_heat: 0.0,
+            thermal_until: 0,
             combo: 0,
             last_tap: 0,
             pressed_at: 0,
             last_hash: [0xff; 32],
             last_hash_ok: false,
             last_hash_at: 0,
+            last_zero_bits: 0,
+            near_miss_at: 0,
+            near_miss_bits: 0,
             tap_count_session: 0,
             toast: None,
             away: None,
@@ -797,6 +826,9 @@ impl Game {
             overlay_max_scroll: 0.0,
             attempts: VecDeque::new(),
             wallet_shown: 0.0,
+            rate_shown: 0.0,
+            share_shown: 0.0,
+            expanded_card: None,
             quiz_note: None,
             buy_flash: 0,
             ms_phase: 0,
@@ -1166,6 +1198,7 @@ impl Game {
         self.catchup_started = false;
         // Tables that have changed size since the save was written.
         self.s.power = self.s.power.min(POWER.len() - 1);
+        self.s.mempool_policy = self.s.mempool_policy.min(2);
         // Staking is no longer something you do in the game: whatever an
         // older save had locked comes back.
         self.s.wallet += self.s.stake + self.s.unbond;
@@ -1198,6 +1231,10 @@ impl Game {
         self.s.hw_spent.resize(HARDWARE.len(), 0);
         self.s.interval_hist.resize(INTERVAL_EDGES.len() + 1, 0);
         self.wallet_shown = self.s.wallet as f64;
+        self.rate_shown = self.my_rate();
+        self.share_shown = self.share() as f32;
+        self.overclock_heat = 0.0;
+        self.thermal_until = 0;
         if self.s.speeds.is_empty() {
             self.s.speeds.push(1);
         }
@@ -1233,6 +1270,12 @@ impl Game {
         let seed = (now as u64) ^ 0x5DEE_CE66_D1CE_4E5B;
         self.core.reset(seed);
         self.wallet_shown = 0.0;
+        self.rate_shown = 0.0;
+        self.share_shown = 0.0;
+        self.overclock_heat = 0.0;
+        self.thermal_until = 0;
+        self.last_zero_bits = 0;
+        self.near_miss_at = 0;
         self.s = Save {
             format: SAVE_FORMAT,
             started_at: now,
@@ -2609,8 +2652,42 @@ impl Game {
         let bad = self.s.bad_pre.max(1) + self.s.bad_post;
         Some((good, bad, bad + 1))
     }
+    pub fn mempool_policy_open(&self) -> bool {
+        self.kind() == Kind::Main && self.node_needed() && self.s.era >= era_index("halving2").unwrap_or(13)
+    }
+    pub fn mempool_fee_mult(&self) -> f64 {
+        if !self.mempool_policy_open() {
+            return 1.0;
+        }
+        match self.s.mempool_policy {
+            1 => 1.08,
+            2 => 0.92,
+            _ => 1.0,
+        }
+    }
+    pub fn mempool_lat_delta(&self) -> f64 {
+        if !self.mempool_policy_open() {
+            return 0.0;
+        }
+        match self.s.mempool_policy {
+            1 => 0.18,
+            2 => -0.22,
+            _ => 0.0,
+        }
+    }
+    pub fn set_mempool_policy(&mut self, policy: u8) -> bool {
+        let p = policy.min(2);
+        if self.s.mempool_policy == p {
+            return false;
+        }
+        self.s.mempool_policy = p;
+        self.apply_params();
+        true
+    }
     pub fn fee_mult(&self) -> f64 {
-        self.effects().fold(1.0, |m, e| if let Effect::Fees(x) = e { m * x } else { m }) * self.perk_mult(|p| if let crate::perks::Perk::Fees(x) = p { Some(x) } else { None })
+        self.effects().fold(1.0, |m, e| if let Effect::Fees(x) = e { m * x } else { m })
+            * self.perk_mult(|p| if let crate::perks::Perk::Fees(x) = p { Some(x) } else { None })
+            * self.mempool_fee_mult()
     }
     pub fn signals(&self) -> bool {
         self.effects().any(|e| *e == Effect::Signal)
@@ -2624,7 +2701,8 @@ impl Game {
         r.max(0.0)
     }
     pub fn my_rate(&self) -> f64 {
-        self.rig_rate() * (1.0 + self.overclock)
+        let thermal_boost = if self.overclock_heat > 0.0 { 1.0 + 0.15 * self.overclock_heat * self.overclock_cap() } else { 1.0 };
+        self.rig_rate() * (1.0 + self.overclock) * thermal_boost
     }
     pub fn share(&mut self) -> f64 {
         let me = self.my_rate();
@@ -2737,7 +2815,7 @@ impl Game {
             // delay and 0.05 % per second of the pools'.
             let lat_pool = e.stale * MAIN_TARGET_S * 0.25;
             let own = self.effects().fold(e.stale, |m, x| if let Effect::Stale(v) = x { m * v } else { m }) * self.perk_mult(|p| if let crate::perks::Perk::Stale(v) = p { Some(v) } else { None });
-            let lat_me = ((own - 0.0005 * lat_pool) / 0.0031).max(0.2);
+            let lat_me = (((own - 0.0005 * lat_pool) / 0.0031) + self.mempool_lat_delta()).max(0.2);
             // In a pool it is the pool's node that publishes what you find.
             // Mining on headers: a block found right after another is empty.
             // In a pool it is the pool's business, not yours.
@@ -2810,9 +2888,10 @@ impl Game {
                 self.race_step(dt * f64::from(self.speed()), now);
             }
         }
-        // Overclock fades when you stop tapping.
+        // Overclock and thermal stress fade when you stop pushing near the cap.
         let cool = self.perk_mult(|p| if let crate::perks::Perk::Cool(x) = p { Some(x) } else { None });
         self.overclock = (self.overclock - dt * 0.035 * cool).max(0.0);
+        self.overclock_heat = (self.overclock_heat - dt * 0.18 * cool).max(0.0);
         match self.kind() {
             Kind::Mail | Kind::Chain => {
                 let auto = self.lab_rate() * dt + self.mail_carry;
@@ -3054,6 +3133,18 @@ impl Game {
             self.wallet_shown = target;
         } else {
             self.wallet_shown += (target - self.wallet_shown) * 0.18;
+        }
+        let rate_target = self.my_rate();
+        if self.p.reduced || self.rate_shown <= 0.0 || (self.rate_shown - rate_target).abs() <= rate_target.abs() * 0.003 {
+            self.rate_shown = rate_target;
+        } else {
+            self.rate_shown += (rate_target - self.rate_shown) * 0.22;
+        }
+        let share_target = self.share() as f32;
+        if self.p.reduced || (self.share_shown - share_target).abs() < 0.0005 {
+            self.share_shown = share_target;
+        } else {
+            self.share_shown += (share_target - self.share_shown) * 0.22;
         }
         self.fx.retain(|f| now - f.at < f.life);
         while self.feed.len() > 6 {
@@ -3406,14 +3497,51 @@ impl Game {
                 self.last_hash = hash;
                 self.manual_pending += 1.0;
                 if self.kind() == Kind::Main {
-                    let cap = self.overclock_cap();
-                    let push = self.perk_mult(|p| if let crate::perks::Perk::Tap(x) = p { Some(x) } else { None });
-                    self.overclock = (self.overclock + 0.012 * push).min(cap);
+                    if now < self.thermal_until {
+                        self.overclock = 0.0;
+                        self.overclock_heat = ((self.thermal_until - now) as f64 / 5000.0).clamp(0.0, 1.0);
+                    } else {
+                        let cap = self.overclock_cap();
+                        let push = self.perk_mult(|p| if let crate::perks::Perk::Tap(x) = p { Some(x) } else { None });
+                        self.overclock = (self.overclock + 0.012 * push).min(cap);
+                        // Pushing relentlessly above 80% of cap builds rack heat for a thermal turbo boost;
+                        // hitting 100% heat triggers a 5-second thermal cooldown.
+                        if self.overclock >= cap * 0.80 {
+                            self.overclock_heat = (self.overclock_heat + 0.055).min(1.0);
+                            if self.overclock_heat >= 1.0 {
+                                self.overclock = 0.0;
+                                self.overclock_heat = 0.0;
+                                self.thermal_until = now + 5000;
+                                if !self.p.reduced {
+                                    self.fx.push(Fx::new(FxKind::Shake, now, 320));
+                                }
+                                let msg = self.t("Protección térmica: enfriando rack 5 s", "Thermal protection: cooling rack 5 s");
+                                self.toast(msg, now, 2);
+                            }
+                        }
+                    }
                 }
             }
         }
         self.last_hash_ok = found;
         self.last_hash_at = now;
+        let zbits = sim::leading_zero_bits(&self.last_hash);
+        self.last_zero_bits = zbits;
+        let mut new_record = false;
+        if zbits > self.s.best_zero_bits {
+            self.s.best_zero_bits = zbits;
+            self.s.best_hash_hex = sim::hex(&self.last_hash[..8]);
+            new_record = zbits >= 8;
+        }
+        let near_miss = match self.kind() {
+            Kind::Mail => !found && zbits >= 3 && zbits + 1 >= self.mail_bits(),
+            Kind::Chain | Kind::Rush | Kind::Tempo => !found && zbits >= 6,
+            Kind::Lab | Kind::Main => zbits >= 10,
+        };
+        if near_miss || new_record {
+            self.near_miss_at = now;
+            self.near_miss_bits = zbits;
+        }
         let counter = match self.kind() {
             Kind::Mail => tried,
             Kind::Chain => self.s.chain_nonce.saturating_sub(1),
@@ -3424,6 +3552,12 @@ impl Game {
             self.fx.push(Fx::new(FxKind::Ripple, now, 520).at(x, y));
             let hex = sim::hex(&self.last_hash[..3]);
             self.fx.push(Fx::new(FxKind::Digits { text: hex, ok: found, seed: self.s.manual_hashes as u32 }, now, 900).at(x, y));
+            if found {
+                self.fx.push(Fx::new(FxKind::Burst { color: crate::draw::GREEN, count: 14, seed: self.s.manual_hashes as u32 }, now, 620).at(x, y));
+            } else if new_record || near_miss {
+                self.fx.push(Fx::new(FxKind::Burst { color: crate::draw::AMBER, count: if new_record { 12 } else { 8 }, seed: self.s.manual_hashes as u32 }, now, 540).at(x, y));
+                self.fx.push(Fx::new(FxKind::NearMiss { bits: zbits, record: new_record }, now, 1150).at(x, y));
+            }
         }
         if self.fx.len() > 90 {
             self.fx.drain(0..20);

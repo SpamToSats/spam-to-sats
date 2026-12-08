@@ -53,7 +53,7 @@ fi
 
 echo "== 3/6 native library (aarch64-linux-android)"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 --remap-path-prefix=$HOME=/build --remap-path-prefix=$here=/src"
 # Google Play does not allow the donation screen: the APK is built without it.
 cargo build --release --target aarch64-linux-android --features no_donations
 
@@ -68,8 +68,10 @@ aapt package -f -M "$STAGE/manifest/AndroidManifest.xml" -S android/res -A andro
   -F "$STAGE/unsigned.apk" -0 ogg -0 wav -0 arsc
 cp "$STAGE/dex/classes.dex" "$STAGE/classes.dex"
 cp target/aarch64-linux-android/release/libhash_atlas.so "$STAGE/lib/arm64-v8a/"
-(cd "$STAGE" && zip -q unsigned.apk classes.dex lib/arm64-v8a/libhash_atlas.so)
-zipalign -f 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk"
+(cd "$STAGE" && zip -q unsigned.apk classes.dex && zip -q -0 unsigned.apk lib/arm64-v8a/libhash_atlas.so)
+if ! zipalign -P 16 -f 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk" 2>/dev/null; then
+  zipalign -f 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk"
+fi
 
 echo "== 6/6 sign"
 mkdir -p "$KEYDIR"; chmod 700 "$KEYDIR"

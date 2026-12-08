@@ -477,32 +477,68 @@ struct Cue {
     #[serde(default)]
     end: i64,
 }
-fn cue_table() -> &'static HashMap<String, Vec<Cue>> {
+fn cue_table_en() -> &'static HashMap<String, Vec<Cue>> {
     static T: OnceLock<HashMap<String, Vec<Cue>>> = OnceLock::new();
-    T.get_or_init(|| serde_json::from_str(include_str!("../android/assets/vo/cues.json")).unwrap_or_default())
+    #[cfg(not(feature = "only_es"))]
+    {
+        T.get_or_init(|| serde_json::from_str(include_str!("../android/assets/vo/en/cues.json")).unwrap_or_default())
+    }
+    #[cfg(feature = "only_es")]
+    {
+        T.get_or_init(HashMap::new)
+    }
+}
+fn cue_table_es() -> &'static HashMap<String, Vec<Cue>> {
+    static T: OnceLock<HashMap<String, Vec<Cue>>> = OnceLock::new();
+    #[cfg(not(feature = "only_en"))]
+    {
+        T.get_or_init(|| serde_json::from_str(include_str!("../android/assets/vo/es/cues.json")).unwrap_or_default())
+    }
+    #[cfg(feature = "only_en")]
+    {
+        T.get_or_init(HashMap::new)
+    }
+}
+fn has_audio_for(f: &Film, en: bool) -> bool {
+    let tbl = if en { cue_table_en() } else { cue_table_es() };
+    tbl.get(f.id).is_some_and(|c| c.len() == f.lines.len())
 }
 /// (start, end) in ms for each line; estimated when no narration exists.
-pub fn timings(f: &Film) -> Vec<(i64, i64)> {
-    if let Some(c) = cue_table().get(f.id) {
+pub fn timings_for(f: &Film, en: bool) -> Vec<(i64, i64)> {
+    let primary = if en { cue_table_en() } else { cue_table_es() };
+    if let Some(c) = primary.get(f.id) {
         if c.len() == f.lines.len() {
             return c.iter().map(|c| (c.start, c.end)).collect();
+        }
+    }
+    if !en {
+        if let Some(c) = cue_table_en().get(f.id) {
+            if c.len() == f.lines.len() {
+                return c.iter().map(|c| (c.start, c.end)).collect();
+            }
         }
     }
     let mut t = 600;
     f.lines
         .iter()
         .map(|l| {
-            let d = (l.en.len() as i64 * 62).max(2200);
+            let text = if en { l.en } else { l.es };
+            let d = (text.len() as i64 * 62).max(2200);
             let r = (t, t + d);
             t += d + 400;
             r
         })
         .collect()
 }
+pub fn timings(f: &Film) -> Vec<(i64, i64)> {
+    timings_for(f, true)
+}
 
 #[derive(Default, Clone)]
 pub struct CinemaState {
     pub id: String,
+    pub lang: String,
+    pub rate: u16,
     pub started: i64,
     pub paused_at: Option<i64>,
     pub paused_total: i64,
@@ -553,17 +589,27 @@ pub fn pending_extra(g: &Game) -> Option<&'static Film> {
     })
 }
 
-pub fn open(g: &mut Game, id: &str, now: i64) -> String {
-    if film(id).is_none() {
-        return String::new();
+fn norm_rate(r: u16) -> u16 {
+    match r {
+        125 | 150 => r,
+        _ => 100,
     }
+}
+
+pub fn open(g: &mut Game, id: &str, now: i64) -> String {
+    let Some(f) = film(id) else {
+        return String::new();
+    };
     if !g.p.seen.iter().any(|s| s == id) {
         g.p.seen.push(id.to_string());
         g.save_prefs();
     }
     let ret = if g.page == Page::Cinema { g.cinema.return_page } else { Some(g.page) };
     let audio = !g.p.muted && g.p.voice;
-    g.cinema = CinemaState { id: id.to_string(), started: now, paused_at: None, paused_total: 0, return_page: ret, audio, last_vo: -1, travel: false, scrub: None, hold_until: 0 };
+    let en = g.en();
+    let lang = if !en && has_audio_for(f, false) { "es" } else { "en" };
+    let rate = norm_rate(g.p.vo_speed);
+    g.cinema = CinemaState { id: id.to_string(), lang: lang.to_string(), rate, started: now, paused_at: None, paused_total: 0, return_page: ret, audio, last_vo: -1, travel: false, scrub: None, hold_until: 0 };
     g.page = Page::Cinema;
     if audio {
         format!("vo:play:{id}")
@@ -577,21 +623,25 @@ fn elapsed(g: &mut Game, now: i64, vo_ms: i64) -> i64 {
     if let Some(t) = c.scrub {
         return t;
     }
+    let rate = i64::from(norm_rate(c.rate));
     if c.audio && vo_ms >= 0 && now >= c.hold_until {
         // Follow the narration exactly while it plays.
         c.last_vo = vo_ms;
-        let own = now - c.started - c.paused_total;
+        let own = (now - c.started - c.paused_total) * rate / 100;
         // Re-anchor our clock to the audio so a later fallback is seamless.
-        c.started += own - vo_ms;
+        c.started += (own - vo_ms) * 100 / rate;
         return vo_ms;
     }
     let base = c.paused_at.unwrap_or(now);
-    base - c.started - c.paused_total
+    (base - c.started - c.paused_total) * rate / 100
 }
 
 /// Length of a film in ms, counting the pause after its last line.
+pub fn total_ms_for(f: &Film, en: bool) -> i64 {
+    timings_for(f, en).last().map(|x| x.1).unwrap_or(1000) + 900
+}
 pub fn total_ms(f: &Film) -> i64 {
-    timings(f).last().map(|x| x.1).unwrap_or(1000) + 900
+    total_ms_for(f, true)
 }
 /// Milliseconds of film per logical pixel dragged: the whole width of the
 /// screen is about forty seconds.
@@ -603,12 +653,14 @@ pub fn scrub(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
         return String::new();
     }
     let Some(f) = film(&g.cinema.id) else { return String::new() };
-    let total = total_ms(f);
+    let audio_en = g.cinema.lang != "es";
+    let total = total_ms_for(f, audio_en);
+    let rate = i64::from(norm_rate(g.cinema.rate));
     let from = match g.cinema.scrub {
         Some(t) => t,
         None => {
             let c = &g.cinema;
-            if c.audio && c.last_vo >= 0 && now >= c.hold_until { c.last_vo } else { c.paused_at.unwrap_or(now) - c.started - c.paused_total }
+            if c.audio && c.last_vo >= 0 && now >= c.hold_until { c.last_vo } else { (c.paused_at.unwrap_or(now) - c.started - c.paused_total) * rate / 100 }
         }
     };
     let to = (from + (dx * SCRUB_MS_PER_PX) as i64).clamp(0, total);
@@ -620,7 +672,7 @@ pub fn scrub(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
     let c = &mut g.cinema;
     c.scrub = None;
     let base = c.paused_at.unwrap_or(now);
-    c.started = base - c.paused_total - to;
+    c.started = base - c.paused_total - to * 100 / rate;
     c.last_vo = to;
     c.hold_until = now + 500;
     if c.audio {
@@ -632,6 +684,25 @@ pub fn scrub(g: &mut Game, dx: f32, done: bool, now: i64) -> String {
 
 pub fn press(g: &mut Game, id: &str, now: i64) -> String {
     match id {
+        "cine:speed" => {
+            let cur_rate = i64::from(norm_rate(g.cinema.rate));
+            let base = g.cinema.paused_at.unwrap_or(now);
+            let cur_ms = if g.cinema.audio && g.cinema.last_vo >= 0 && now >= g.cinema.hold_until {
+                g.cinema.last_vo
+            } else {
+                (base - g.cinema.started - g.cinema.paused_total) * cur_rate / 100
+            };
+            let next = match norm_rate(g.p.vo_speed) {
+                100 => 125,
+                125 => 150,
+                _ => 100,
+            };
+            g.p.vo_speed = next;
+            g.cinema.rate = next;
+            g.cinema.started = base - g.cinema.paused_total - cur_ms * 100 / i64::from(next);
+            g.save_prefs();
+            format!("vo:rate:{next}")
+        }
         "cine:pause" => {
             if g.cinema.paused_at.is_none() {
                 g.cinema.paused_at = Some(now);
@@ -699,9 +770,10 @@ pub fn render_viewport(g: &mut Game, s: &mut Scene, w: f32, h: f32, now: i64, vo
         return;
     };
     let en = g.en();
+    let audio_en = g.cinema.lang != "es";
     let t = elapsed(g, now, vo_ms);
-    let times = timings(f);
-    let total = total_ms(f);
+    let times = timings_for(f, audio_en);
+    let total = total_ms_for(f, audio_en);
     let finished = t >= total && g.cinema.scrub.is_none();
     let mut idx = 0;
     for (i, (st, _)) in times.iter().enumerate() {
@@ -750,7 +822,20 @@ pub fn render_viewport(g: &mut Game, s: &mut Scene, w: f32, h: f32, now: i64, vo
         s.pop();
         s.dot(20.0 + (W - 40.0) * (t as f32 / total as f32).clamp(0.0, 1.0), py + 2.5, 6.0, AMBER);
     }
-    s.text(W - 20.0, py + 20.0, 9.5, 7, DIM, if g.cinema.audio { if en { "AUDIO: ENGLISH" } else { "AUDIO: INGLÉS" } } else if en { "SUBTITLES ONLY" } else { "SOLO SUBTÍTULOS" });
+    let audio_label = if g.cinema.audio {
+        if g.cinema.lang == "es" {
+            if en { "AUDIO: SPANISH" } else { "AUDIO: ESPAÑOL" }
+        } else if en {
+            "AUDIO: ENGLISH"
+        } else {
+            "AUDIO: INGLÉS"
+        }
+    } else if en {
+        "SUBTITLES ONLY"
+    } else {
+        "SOLO SUBTÍTULOS"
+    };
+    s.text(W - 20.0, py + 20.0, 9.5, 7, DIM, audio_label);
     // Controls.
     let by = py + 34.0;
     let paused = g.cinema.paused_at.is_some();
@@ -780,8 +865,14 @@ pub fn render_viewport(g: &mut Game, s: &mut Scene, w: f32, h: f32, now: i64, vo
             s.button(20.0, by + 60.0, W - 40.0, 40.0, if en { "Replay" } else { "Repetir" }, "cine:replay", Btn::Plain);
         }
     } else {
-        s.button(20.0, by, (W - 48.0) / 2.0, 44.0, if paused { if en { "Resume" } else { "Continuar" } } else if en { "Pause" } else { "Pausa" }, "cine:pause", Btn::Plain);
-        s.button(28.0 + (W - 48.0) / 2.0, by, (W - 48.0) / 2.0, 44.0, if en { "Skip ›" } else { "Saltar ›" }, "cine:try", Btn::Plain);
+        let rate_lbl = match norm_rate(g.cinema.rate) {
+            125 => "1.25×",
+            150 => "1.5×",
+            _ => "1×",
+        };
+        s.button(20.0, by, 124.0, 44.0, if paused { if en { "Resume" } else { "Continuar" } } else if en { "Pause" } else { "Pausa" }, "cine:pause", Btn::Plain);
+        s.button(152.0, by, 76.0, 44.0, rate_lbl, "cine:speed", Btn::Plain);
+        s.button(236.0, by, 134.0, 44.0, if en { "Skip ›" } else { "Saltar ›" }, "cine:try", Btn::Plain);
     }
     s.pop();
     for hit in &mut s.hits[first_hit..] {
@@ -808,7 +899,7 @@ fn draw_beat(s: &mut Scene, beat: Beat, top: f32, sh: f32, ms: i64, p: f32, now:
             for i in 0..18u32 {
                 let x = 20.0 + hash01(i + seed * 31) * (W - 40.0);
                 let y = top + 20.0 + ((hash01(i * 7) * sh + ms as f32 * 0.02 * (1.0 + hash01(i))) % (sh - 40.0));
-                s.text(x, y, 10.0, 2, "#1C2A3E", &format!("{:x}", (i * 2654435761u32) >> 20));
+                s.text(x, y, 10.0, 2, "#1C2A3E", &format!("{:x}", i.wrapping_mul(2654435761u32) >> 20));
             }
         }
         Beat::Spam => {

@@ -532,7 +532,13 @@ pub fn sound(g: &Game) -> i32 {
         Place::Basement => (2, 13.0, 92.0),
         Place::Hall => (2, 18.0, 104.0),
     };
-    let (vol, rate) = if m.busy { (vol * (1.0 + 0.35 * m.hot), rate * (1.0 + 0.14 * m.hot)) } else { (vol * 0.45, rate * 0.86) };
+    let load = if g.power_on() { (g.watts_used() / g.power_cap().max(1.0)).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    let heat = g.overclock_heat.clamp(0.0, 1.0) as f32;
+    let (vol, rate) = if m.busy {
+        (vol * (1.0 + 0.30 * m.hot + 0.22 * load + 0.15 * heat), rate * (1.0 + 0.12 * m.hot + 0.08 * load + 0.08 * heat))
+    } else {
+        (vol * 0.45, rate * 0.86)
+    };
     kind | ((vol.round() as i32).clamp(1, 100) << 8) | ((rate.round() as i32).clamp(50, 200) << 16)
 }
 

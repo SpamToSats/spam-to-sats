@@ -51,13 +51,55 @@ pub fn mine_wide(g: &mut Game, s: &mut Scene, h: f32, right: f32, now: i64) {
 
 /// Keep the campaign context visible while browsing the shared pages.
 pub fn overview(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
-    let y = goal_card(g, s, now) + 22.0;
-    s.panel(10.0, y, W - 20.0, 94.0);
-    s.text(24.0, y + 24.0, 10.0, 2, SOFT, if g.en() { "CAMPAIGN" } else { "CAMPAÑA" });
-    s.text_w(24.0, y + 50.0, 18.0, 1, TEXT, g.era().title.get(g.en()), W - 48.0);
-    s.text(24.0, y + 73.0, 11.0, 2, CYAN, &format!("{} / {}", g.s.era + 1, ERAS.len()));
-    s.button(10.0, (h - NAV_H - 60.0).max(y + 110.0), W - 20.0, 44.0,
-        if g.en() { "Return to mining" } else { "Volver a minar" }, "tab:mine", Btn::Hot);
+    let en = g.en();
+    let mut y = goal_card(g, s, now) + 12.0;
+    let btn_y = (h - NAV_H - 54.0).max(y + 110.0);
+    s.panel(10.0, y, W - 20.0, 82.0);
+    s.text(24.0, y + 22.0, 9.5, 2, SOFT, if en { "CAMPAIGN" } else { "CAMPAÑA" });
+    s.text(W - 24.0, y + 22.0, 9.5, 7, CYAN, &format!("{} · {}/{}", g.era().year, g.s.era + 1, ERAS.len()));
+    s.text_w(24.0, y + 48.0, 17.5, 1, TEXT, g.era().title.get(en), W - 48.0);
+    let place = crate::ambience::name(crate::ambience::place(g), en);
+    s.text_w(24.0, y + 68.0, 9.5, 2, AMBER, place, W - 48.0);
+    y += 92.0;
+    // Live mini-telemetry while browsing secondary pages on wide screens.
+    if y + 114.0 <= btn_y {
+        let tw = (W - 28.0) / 2.0;
+        if g.kind() == Kind::Main {
+            let height = g.core.height();
+            let rate = if g.rate_shown > 0.0 { g.rate_shown } else { g.my_rate() };
+            let share = crate::ui_ops::pct_label(g.share(), en);
+            s.lcd(10.0, y, tw, 46.0, if en { "HASH RATE" } else { "POTENCIA" }, &fmt_rate(rate), AMBER);
+            s.lcd(18.0 + tw, y, tw, 46.0, if en { "NETWORK SHARE" } else { "PARTE DE LA RED" }, &share, CYAN);
+            y += 54.0;
+            s.lcd(10.0, y, tw, 46.0, if en { "BLOCK HEIGHT" } else { "ALTURA" }, &format!("#{}", fmt_int(height, en)), TEXT);
+            let next_h = (height / 210_000 + 1) * 210_000;
+            s.lcd(18.0 + tw, y, tw, 46.0, if en { "NEXT HALVING" } else { "PRÓX. HALVING" }, &fmt_int(next_h - height, en), PURPLE);
+            y += 54.0;
+            if y + 36.0 <= btn_y {
+                let ws = g.core.get(12) as u64;
+                let left = (ws / MAIN_WINDOW as u64 + 1) * MAIN_WINDOW as u64 - height.max(ws);
+                let prog = 1.0 - (left as f32 / MAIN_WINDOW as f32).clamp(0.0, 1.0);
+                s.rect(10.0, y, W - 20.0, 30.0, 7.0, "#0C131F");
+                s.stroke_rect(10.5, y + 0.5, W - 21.0, 29.0, 7.0, 1.0, "#1D2B42");
+                s.text(20.0, y + 12.5, 8.0, 2, CYAN, if en { "RETARGET EPOCH" } else { "ÉPOCA DE REAJUSTE" });
+                s.text(W - 20.0, y + 12.5, 8.0, 7, SOFT, &format!("{} {}", fmt_int(left, en), if en { "left" } else { "faltan" }));
+                s.bar(20.0, y + 19.0, W - 40.0, 4.5, prog, CYAN);
+                y += 38.0;
+            }
+        } else {
+            s.lcd(10.0, y, tw, 46.0, if en { "BY HAND" } else { "A MANO" }, &fmt_int(g.s.manual_hashes, en), AMBER);
+            s.lcd(18.0 + tw, y, tw, 46.0, if en { "AUTO RATE" } else { "AUTO" }, &if g.lab_rate() > 0.0 { format!("{:.0}/s", g.lab_rate()) } else { "—".into() }, GREEN);
+            y += 54.0;
+        }
+        if g.s.best_zero_bits > 0 && y + 32.0 <= btn_y {
+            s.rect(10.0, y, W - 20.0, 28.0, 7.0, "#0E1624");
+            s.stroke_rect(10.5, y + 0.5, W - 21.0, 27.0, 7.0, 1.0, &alpha(AMBER, 0.35));
+            s.text(20.0, y + 18.0, 8.5, 2, AMBER, &format!("{} · {}b", if en { "BEST SHA-256d" } else { "MEJOR SHA-256d" }, g.s.best_zero_bits));
+            s.text(W - 20.0, y + 18.0, 9.0, 7, GREEN, &format!("{}…", &g.s.best_hash_hex[..g.s.best_hash_hex.len().min(10)]));
+        }
+    }
+    s.button(10.0, btn_y, W - 20.0, 44.0,
+        if en { "Return to mining" } else { "Volver a minar" }, "tab:mine", Btn::Hot);
 }
 
 fn goal_and_notices(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
@@ -220,7 +262,7 @@ fn deck(g: &mut Game, s: &mut Scene, cx: f32, cy: f32, r: f32, now: i64) {
     let en = g.en();
     let reduced = g.p.reduced;
     // Side readouts.
-    let rate = g.my_rate();
+    let rate = if g.rate_shown > 0.0 { g.rate_shown } else { g.my_rate() };
     let lw = cx - r - 34.0;
     s.lcd(10.0, cy - 25.0, lw, 50.0, if en { "BY HAND" } else { "A MANO" }, &fmt_int(g.s.manual_hashes, en), AMBER);
     s.lcd(W - 10.0 - lw, cy - 25.0, lw, 50.0, if en { "AUTO · SILENT" } else { "AUTO · SILENCIO" }, &if rate > 0.0 { fmt_rate(rate) } else { "—".into() }, if rate > 0.0 { GREEN } else { DIM });
@@ -235,8 +277,10 @@ fn deck(g: &mut Game, s: &mut Scene, cx: f32, cy: f32, r: f32, now: i64) {
             s.ring(cx, cy, r + 6.0 + p * 30.0, 3.0 * (1.0 - p), &alpha(AMBER, 0.55 * (1.0 - p)));
         }
     }
-    for (i, a) in [(22.0, 0.05), (13.0, 0.08), (6.0, 0.12)] {
-        s.dot(cx, cy, r + i, &alpha(AMBER, a));
+    let combo_hot = if !reduced && g.combo >= 4 && now - g.last_tap < 700 { ((g.combo - 3) as f32 / 14.0).clamp(0.0, 1.0) } else { 0.0 };
+    let aura_col = if g.overclock_heat > 0.55 { RED } else if combo_hot > 0.4 { GREEN } else { AMBER };
+    for (i, a) in [(22.0, 0.05 + 0.05 * combo_hot), (13.0, 0.08 + 0.06 * combo_hot), (6.0, 0.12 + 0.08 * combo_hot)] {
+        s.dot(cx, cy, r + i, &alpha(aura_col, a));
     }
     // Socket.
     s.dot(cx, cy + 5.0, r + 3.0, "#000000");
@@ -274,16 +318,45 @@ fn deck(g: &mut Game, s: &mut Scene, cx: f32, cy: f32, r: f32, now: i64) {
     if g.kind() != Kind::Main {
         s.text(cx, cy - r - 9.0, 8.5, 4, if wants_taps { AMBER } else { DIM }, if en { "TAP ANYWHERE ON THE SCREEN" } else { "TOCA EN CUALQUIER PARTE DE LA PANTALLA" });
     }
-    // Overclock meter (mainnet).
+    // Overclock + thermal meter (mainnet).
     if g.kind() == Kind::Main {
         let cap = g.overclock_cap();
-        let t = (g.overclock / cap.max(1e-9)) as f32;
+        let cooling = now < g.thermal_until;
+        let t = if cooling { ((g.thermal_until - now) as f32 / 5000.0).clamp(0.0, 1.0) } else { (g.overclock / cap.max(1e-9)) as f32 };
+        let heat = g.overclock_heat.clamp(0.0, 1.0) as f32;
         s.arc(cx, cy, r + 11.0, 140.0, 260.0, 5.0, "#1A2536");
         if t > 0.0 {
-            let col = if t > 0.85 { RED } else if t > 0.5 { AMBER } else { GREEN };
+            let col = if cooling || heat > 0.65 { RED } else if heat > 0.05 || t > 0.75 { AMBER } else { GREEN };
             s.arc(cx, cy, r + 11.0, 140.0, 260.0 * t, 5.0, col);
         }
-        s.text(cx, cy - r - 9.0, 8.5, 4, if t > 0.0 { GREEN } else { DIM }, &format!("{} +{:.0} % / {:.0} %", if en { "TAP ANYWHERE: OVERCLOCK" } else { "TOCA DONDE QUIERAS: OVERCLOCK" }, g.overclock * 100.0, cap * 100.0));
+        if heat > 0.02 && !cooling {
+            let pulse = if reduced { 1.0 } else { 0.65 + 0.35 * ((now as f32) / 180.0).sin().abs() };
+            s.arc(cx, cy, r + 16.5, 140.0, 260.0 * heat, 2.2, &alpha(if heat > 0.65 { RED } else { AMBER }, pulse));
+        }
+        let label = if cooling {
+            format!("{} {:.1} s", if en { "THERMAL COOLDOWN" } else { "ENFRIANDO RACK" }, ((g.thermal_until - now).max(0) as f32) / 1000.0)
+        } else if heat > 0.05 {
+            format!("TURBO +{:.0} % · {} {:.0} %", ((1.0 + g.overclock) * (1.0 + 0.15 * g.overclock_heat * cap) - 1.0) * 100.0, if en { "TEMP" } else { "CALOR" }, heat * 100.0)
+        } else {
+            format!("{} +{:.0} % / {:.0} %", if en { "TAP ANYWHERE: OVERCLOCK" } else { "TOCA DONDE QUIERAS: OVERCLOCK" }, g.overclock * 100.0, cap * 100.0)
+        };
+        let lcol = if cooling || heat > 0.65 { RED } else if heat > 0.05 { AMBER } else if t > 0.0 { GREEN } else { DIM };
+        s.text_w(cx, cy - r - 9.0, 8.5, 4, lcol, &label, W - 24.0);
+    }
+    // Live real SHA-256d readout under the button on Lab & Mainnet.
+    if matches!(g.kind(), Kind::Lab | Kind::Main) && g.s.manual_hashes > 0 && now - g.last_hash_at < 6000 {
+        let hx = sim::hex(&g.last_hash[..8]);
+        let z = g.last_zero_bits;
+        let zchars = (z / 4) as usize;
+        let hy = cy + r + 17.0;
+        let rec = if g.s.best_zero_bits > 0 { format!(" · MAX {}b", g.s.best_zero_bits) } else { String::new() };
+        let tag = if z >= 10 {
+            format!("SHA-256d  {hx}… ({z}b!){rec}")
+        } else {
+            format!("SHA-256d  {hx}… ({z}b){rec}")
+        };
+        let col = if zchars >= 2 { GREEN } else if zchars >= 1 { AMBER } else { SOFT };
+        s.text_w(cx, hy, 8.5, 4, col, &tag, W - 24.0);
     }
     // Combo.
     if g.combo >= 5 && now - g.last_tap < 700 {
@@ -328,6 +401,30 @@ fn local_fx(g: &mut Game, s: &mut Scene, now: i64) {
                     let d = ease_out(t) * 34.0;
                     s.dot(f.x + a.cos() * d, f.y + a.sin() * d, 2.5 * (1.0 - t), &alpha(GREEN, 1.0 - t));
                 }
+            }
+            FxKind::Burst { color, count, seed } => {
+                let e = ease_out(t);
+                s.ring(f.x, f.y, 8.0 + e * 54.0, 2.2 * (1.0 - t), &alpha(color, 0.75 * (1.0 - t)));
+                for i in 0..u32::from(*count) {
+                    let a = i as f32 / f32::from(*count) * std::f32::consts::TAU + hash01(*seed + i) * 0.4;
+                    let d = (18.0 + hash01(*seed + i * 17) * 44.0) * e;
+                    let rad = (2.8 - 1.6 * t).max(0.6);
+                    s.dot(f.x + a.cos() * d, f.y + a.sin() * d, rad, &alpha(color, 1.0 - ease_in(t)));
+                }
+            }
+            FxKind::NearMiss { bits, record } => {
+                let en = g.en();
+                let y = f.y - 52.0 - ease_out(t) * 44.0;
+                let fade = 1.0 - ease_in(t);
+                let col = if *record { GREEN } else { AMBER };
+                let label = if *record {
+                    if en { format!("NEW RECORD · {bits} ZERO BITS!") } else { format!("¡NUEVO RÉCORD · {bits} BITS CERO!") }
+                } else if en {
+                    format!("CLOSE! {bits} ZERO BITS")
+                } else {
+                    format!("¡CASI! {bits} BITS CERO")
+                };
+                s.text_w(f.x.clamp(92.0, W - 92.0), y, 12.0, 8, &alpha(col, fade), &label, 180.0);
             }
             _ => {}
         }
@@ -777,7 +874,7 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
     let x = sx + 6.0;
     let w = sw - 12.0;
     let end = sy + sh - 6.0;
-    let share = g.share() as f32;
+    let share = if g.p.reduced { g.share() as f32 } else { g.share_shown };
 
     // --- Chain strip -----------------------------------------------------
     let bs = 34.0;
@@ -842,6 +939,21 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
         if i > 0 || slide < 1.0 {
             s.line(bx + bs, y + bs / 2.0, bx + bs + gap, y + bs / 2.0, 2.0, "#2B3D58");
         }
+        let block_pop = if i == 0 && !g.p.reduced && newest < 450.0 {
+            if b.who == 1 {
+                (0.75 + 0.25 * ease_out_back((newest / 320.0).min(1.0)), 0.0f32)
+            } else if b.who == 2 {
+                (1.0, (1.0 - ease_out(newest / 450.0)) * -5.0 + 3.0)
+            } else {
+                (1.0, 0.0)
+            }
+        } else {
+            (1.0, 0.0)
+        };
+        if block_pop.0 != 1.0 || block_pop.1 != 0.0 {
+            s.push(bx + bs / 2.0, y + bs / 2.0 + block_pop.1, if b.who == 2 { 4.0 } else { 0.0 }, block_pop.0);
+            s.push(-(bx + bs / 2.0), -(y + bs / 2.0), 0.0, 1.0);
+        }
         s.rect(bx, y, bs, bs, 5.0, fill);
         s.stroke_rect(bx + 0.5, y + 0.5, bs - 1.0, bs - 1.0, 5.0, 1.2, edge);
         match b.who {
@@ -896,6 +1008,10 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
         if b.who != 3 && b.at > 0.0 {
             let ago = short_ago((sim_now - b.at).max(0.0), en);
             s.text_w(bx + bs / 2.0, y + bs + 21.0, 6.5, 4, DIM, &ago, bs + 5.0);
+        }
+        if block_pop.0 != 1.0 || block_pop.1 != 0.0 {
+            s.pop();
+            s.pop();
         }
     }
     s.pop();
@@ -956,9 +1072,16 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
         row(s, &mut ty, if en { "In real time" } else { "En tiempo real" }, &format!("≈ {real} · ×{}", g.speed()), GREEN);
     }
     row(s, &mut ty, if en { "Retarget in" } else { "Reajuste en" }, &if retarget_on { format!("{} {}", fmt_int(left, en), if en { "blocks" } else { "bloques" }) } else { (if en { "OFF: fixed difficulty" } else { "NO: dificultad fija" }).to_string() }, if retarget_on { CYAN } else { RED });
+    if retarget_on {
+        let rp = 1.0 - (left as f32 / window as f32).clamp(0.0, 1.0);
+        s.bar(tx, ty - 14.0, rx - tx, 2.5, rp, CYAN);
+    }
     if main {
         let next_h = (height / 210_000 + 1) * 210_000;
-        row(s, &mut ty, if en { "Halving in" } else { "Halving en" }, &format!("{} {}", fmt_int(next_h - height, en), if en { "blocks" } else { "bloques" }), PURPLE);
+        let h_left = next_h - height;
+        row(s, &mut ty, if en { "Halving in" } else { "Halving en" }, &format!("{} {}", fmt_int(h_left, en), if en { "blocks" } else { "bloques" }), PURPLE);
+        let hp = 1.0 - (h_left as f32 / 210_000.0).clamp(0.0, 1.0);
+        s.bar(tx, ty - 14.0, rx - tx, 2.5, hp, PURPLE);
         let sub = g.core.subsidy_sat(height + 1);
         let fee = (g.fee_btc_now() * g.fee_mult() * 1e8) as u64;
         match g.pool() {
@@ -984,7 +1107,7 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
         let others = g.others_rate();
         let diff = g.core.difficulty();
         let tiles = [
-            (if en { "YOU" } else { "TÚ" }, fmt_rate(g.my_rate()), AMBER),
+            (if en { "YOU" } else { "TÚ" }, fmt_rate(if g.rate_shown > 0.0 { g.rate_shown } else { g.my_rate() }), AMBER),
             (if en { "OTHER MINERS" } else { "OTROS MINEROS" }, fmt_rate(others), SOFT),
             (if en { "DIFFICULTY" } else { "DIFICULTAD" }, if diff < 1.0 { format!("1:{}", fmt_big(diff * sim::TWO_32)) } else { fmt_big(diff) }, CYAN),
         ];

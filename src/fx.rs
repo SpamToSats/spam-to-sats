@@ -21,6 +21,10 @@ pub enum FxKind {
     Achievement { title: String },
     Shake,
     Buy,
+    /// Cheap geometric radial spark burst for milestones, records, and wins.
+    Burst { color: &'static str, count: u8, seed: u32 },
+    /// Floating highlight when a real manual hash gets many leading zero bits.
+    NearMiss { bits: u32, record: bool },
     /// Time-travel transition between eras.
     Warp { from: String, to: String },
 }

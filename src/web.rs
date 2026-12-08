@@ -146,10 +146,23 @@ pub extern "C" fn ha_lang() -> usize {
 pub extern "C" fn ha_ambience() -> i32 {
     with(|g| ambience::sound(g)).unwrap_or(0)
 }
-/// 1 sound, 2 haptics, 4 keep the screen awake, 8 full screen.
+/// 1 sound, 2 haptics, 4 keep awake, 8 fullscreen, bits 4..5 orientation, bits 6..7 narration speed.
 #[no_mangle]
 pub extern "C" fn ha_flags() -> i32 {
-    with(|g| (!g.p.muted) as i32 | ((g.p.haptics as i32) << 1) | ((g.p.awake as i32) << 2) | ((g.p.fullscreen as i32) << 3) | ((if g.p.orientation <= 2 { g.p.orientation as i32 } else { 0 }) << 4)).unwrap_or(3)
+    with(|g| {
+        let vo = match g.p.vo_speed {
+            125 => 1,
+            150 => 2,
+            _ => 0,
+        };
+        (!g.p.muted) as i32
+            | ((g.p.haptics as i32) << 1)
+            | ((g.p.awake as i32) << 2)
+            | ((g.p.fullscreen as i32) << 3)
+            | ((if g.p.orientation <= 2 { g.p.orientation as i32 } else { 0 }) << 4)
+            | (vo << 6)
+    })
+    .unwrap_or(3)
 }
 
 #[no_mangle]

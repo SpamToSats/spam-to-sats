@@ -25,5 +25,5 @@ cp android/res/drawable/icon.png "$out/favicon.png"
 cp LICENSE "$out/LICENSE.txt"
 cp android/assets/fonts/*.ttf android/assets/fonts/OFL-*.txt "$out/fonts/"
 cp android/assets/media/*.wav "$out/media/"
-cp android/assets/vo/*.ogg android/assets/vo/cues.json "$out/vo/"
+cp -R android/assets/vo/. "$out/vo/"
 du -sh "$out" | sed 's/^/built: /'
