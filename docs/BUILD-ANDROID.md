@@ -65,16 +65,21 @@ The version is read from `android:versionName` in `android/AndroidManifest.xml`.
 
 ## Narration
 
-The `.ogg` files in `android/assets/vo/<lang>/` (`en/`, `es/`) are encoded in Opus mono voice. To regenerate one or both languages after changing a film's text:
+The `.ogg` files in `android/assets/vo/<lang>/` (`es/` and `en/`) are encoded in Opus mono voice (20 kbps) and generated offline with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) under the Apache License 2.0 (see `android/assets/vo/LICENSE-QWEN3-TTS.txt`). `tools/narrate.py` designs synthetic documentary narrator references via `Qwen3-TTS-12Hz-1.7B-VoiceDesign`, synthesizes each film line with `Qwen3-TTS-12Hz-0.6B-Base`, verifies intelligibility with `openai/whisper-base`, mixes the ambient pad with `ffmpeg`, and writes `cues.json`. An offline `--engine piper` fallback is also available.
+
+To set up the isolated Python 3.12 environment and regenerate one or both languages:
 
 ```sh
-python3 tools/narrate.py --lang all --codec opus --only <film id>     # supports --engine edge or --engine piper
+uv venv --python 3.12 ~/.cache/atlas-tts/venv
+uv pip install --python ~/.cache/atlas-tts/venv/bin/python qwen-tts soundfile transformers
+~/.cache/atlas-tts/venv/bin/python tools/narrate.py --engine qwen --lang all --codec opus --skip-existing
+~/.cache/atlas-tts/venv/bin/python tools/narrate.py --engine qwen --lang es --only <film id>
 ```
 
 ## Installing
 
 ```sh
-adb install -r out/Spam-to-Sats-1.0.10.apk
+adb install -r out/Spam-to-Sats-1.0.11.apk
 ```
 
 or copy the file to the phone and open it (allow installing from that source).

@@ -10,7 +10,7 @@ Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cad
 - **Prueba de trabajo a escala de juego.** La minería automática comprueba hashes SHA-256d reales contra un objetivo fácil. El hashrate y la dificultad simulados marcan el ritmo de los intentos, manteniendo tiempos de bloque variables sin convertir tu dispositivo en un minero de Bitcoin. La dificultad se reajusta cada 2.016 bloques, las recompensas maduran a los 100 y hay halving cada 210.000. [Modelo y simplificaciones, en inglés](docs/MINING-MODEL.md).
 - **Historia real.** Los hitos están en bloques reales con sus cifras reales; las citas enlazan al mensaje, correo o tuit original; cada capítulo lista sus fuentes.
 - **21 capítulos, 45 vídeos cortos, una enciclopedia de 62 conceptos** con código real (de Bitcoin v0.1.5 a Bitcoin Core 30, BOLT 3, BIP) **y 15 entradas de código fuente comentado**, preguntas, logros y un laboratorio de ataque del 51 %.
-- **El inglés es el idioma principal, con traducción al español.** La narración es en inglés; los subtítulos siguen el idioma de la interfaz.
+- **Español e inglés completos.** Tanto la narración de los vídeos como los subtítulos y la interfaz siguen el idioma elegido.
 
 En el laboratorio de ataques a BCH puedes ajustar el hashrate que desvías. Los sats especiales de tus bloques en solitario se guardan: tras madurar 100 bloques puedes conservarlos o vender cada categoría a mano.
 
@@ -30,7 +30,7 @@ La interfaz comparte los mismos paneles en todas las plataformas: una columna en
 
 ## Licencia
 
-El código del proyecto se publica bajo la [licencia MIT](LICENSE). El código, las fuentes y otros recursos de terceros conservan sus respectivas licencias y avisos.
+El código del proyecto se publica bajo la [licencia MIT](LICENSE). Las pistas de narración en español e inglés se generaron con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) bajo licencia Apache 2.0 (véase `android/assets/vo/LICENSE-QWEN3-TTS.txt`). El código, las fuentes y otros recursos de terceros conservan sus respectivas licencias y avisos.
 
 ## Donaciones
 

@@ -343,19 +343,20 @@ fn deck(g: &mut Game, s: &mut Scene, cx: f32, cy: f32, r: f32, now: i64) {
         let lcol = if cooling || heat > 0.65 { RED } else if heat > 0.05 { AMBER } else if t > 0.0 { GREEN } else { DIM };
         s.text_w(cx, cy - r - 9.0, 8.5, 4, lcol, &label, W - 24.0);
     }
-    // Live real SHA-256d readout under the button on Lab & Mainnet.
-    if matches!(g.kind(), Kind::Lab | Kind::Main) && g.s.manual_hashes > 0 && now - g.last_hash_at < 6000 {
+    // Live real hash readout under the button on every era (SHA-1 in 1997 mail, SHA-256d after).
+    if g.s.manual_hashes > 0 && now - g.last_hash_at < 6000 {
         let hx = sim::hex(&g.last_hash[..8]);
         let z = g.last_zero_bits;
         let zchars = (z / 4) as usize;
         let hy = cy + r + 17.0;
+        let algo = if g.kind() == Kind::Mail { "SHA-1" } else { "SHA-256d" };
         let rec = if g.s.best_zero_bits > 0 { format!(" · MAX {}b", g.s.best_zero_bits) } else { String::new() };
-        let tag = if z >= 10 {
-            format!("SHA-256d  {hx}… ({z}b!){rec}")
+        let tag = if g.last_hash_ok || z >= 10 {
+            format!("{algo}  {hx}… ({z}b!){rec}")
         } else {
-            format!("SHA-256d  {hx}… ({z}b){rec}")
+            format!("{algo}  {hx}… ({z}b){rec}")
         };
-        let col = if zchars >= 2 { GREEN } else if zchars >= 1 { AMBER } else { SOFT };
+        let col = if g.last_hash_ok || zchars >= 2 { GREEN } else if zchars >= 1 { AMBER } else { SOFT };
         s.text_w(cx, hy, 8.5, 4, col, &tag, W - 24.0);
     }
     // Combo.

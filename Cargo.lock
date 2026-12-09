@@ -66,7 +66,7 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "hash_atlas"
-version = "1.0.10"
+version = "1.0.11"
 dependencies = [
  "atlas_core",
  "jni",

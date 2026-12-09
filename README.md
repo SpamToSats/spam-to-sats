@@ -11,7 +11,7 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 - **Real history.** Milestones sit on real blocks with their real figures; quotes link to the original post, email or tweet; every chapter lists its sources.
 - **21 chapters, 45 short films, an encyclopedia of 62 concepts** with real code (Bitcoin v0.1.5 to Bitcoin Core 30, BOLT 3, BIPs) **and 15 annotated source-code entries**, questions, achievements, and a 51% attack lab.
 - **Choose your mining strategy.** Set the hashrate diverted to the BCH attack lab. Collect special sats from solo blocks, wait for their 100-block maturity, then keep them in your collection or sell each category manually.
-- **English is the primary language, with a Spanish translation.** Narration is in English; subtitles follow the interface language.
+- **English and Spanish.** Narration, subtitles and the interface follow the selected language.
 
 > Español: [README.es.md](README.es.md)
 
@@ -75,7 +75,7 @@ Commit both generated files, `src/donation_qr.rs` and `docs/donation-qr.png`, to
 ## Credits and licences
 
 - Fonts: Chakra Petch, IBM Plex Mono and VT323, under the SIL Open Font License (see `android/assets/fonts/`).
-- Narration: generated with [Piper](https://github.com/rhasspy/piper) (`tools/narrate.py`).
+- Narration: Spanish and English tracks generated offline with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) under the Apache License 2.0 (see `android/assets/vo/LICENSE-QWEN3-TTS.txt` and `tools/narrate.py`; `tools/narrate.py` also supports [Piper](https://github.com/rhasspy/piper)).
 - Historical figures come from the sources listed in each chapter's Sources page; block data from mempool.space.
 - Project code: [MIT licence](LICENSE). Third-party code, fonts and other assets retain their respective licences and notices.
 

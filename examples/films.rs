@@ -24,7 +24,7 @@ fn main() {
         g.p.voice = true;
         g.p.muted = false;
         cinema::open(&mut g, f.id, t0);
-        let total = cinema::total_ms(f) + 1500;
+        let total = cinema::total_ms_for(f, g.en()) + 1500;
         let mut file = std::io::BufWriter::new(std::fs::File::create(format!("{out}/{}.frames", f.id)).unwrap());
         let mut n = 0;
         let mut t = 0;

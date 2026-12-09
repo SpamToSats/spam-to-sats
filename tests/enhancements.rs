@@ -119,3 +119,27 @@ fn glossary_cards_toggle_expansion_cleanly() {
     assert!(g.expanded_card.is_none());
     let _ = std::fs::remove_dir_all(&g.dir);
 }
+
+#[test]
+fn bilingual_narration_cues_cover_all_films_in_es_and_en() {
+    let mut g_es = fresh("vo_es", "es");
+    assert_eq!(cinema::open(&mut g_es, "postage", T), "vo:play:postage");
+    assert_eq!(g_es.cinema.lang, "es");
+    let mut g_en = fresh("vo_en", "en");
+    assert_eq!(cinema::open(&mut g_en, "postage", T), "vo:play:postage");
+    assert_eq!(g_en.cinema.lang, "en");
+    let mut count = 0usize;
+    for f in cinema::all_films() {
+        count += 1;
+        let ts_es = cinema::timings_for(f, false);
+        let ts_en = cinema::timings_for(f, true);
+        assert_eq!(ts_es.len(), f.lines.len(), "missing es cues for {}", f.id);
+        assert_eq!(ts_en.len(), f.lines.len(), "missing en cues for {}", f.id);
+        // Real cue tables start at LEAD_MS (450), whereas estimated fallback starts at 600.
+        assert_eq!(ts_es[0].0, 450, "expected real es cue table for {}", f.id);
+        assert_eq!(ts_en[0].0, 450, "expected real en cue table for {}", f.id);
+    }
+    assert_eq!(count, 45);
+    let _ = std::fs::remove_dir_all(&g_es.dir);
+    let _ = std::fs::remove_dir_all(&g_en.dir);
+}

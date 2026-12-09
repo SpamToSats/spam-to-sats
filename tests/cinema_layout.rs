@@ -61,7 +61,8 @@ fn every_film_keeps_subtitles_and_controls_inside_the_viewport() {
         for film in cinema::all_films() {
             cinema::open(&mut g, film.id, T);
             g.cinema.audio = false;
-            for (line, (start, _)) in film.lines.iter().zip(cinema::timings(film)) {
+            let en = lang != "es";
+            for (line, (start, _)) in film.lines.iter().zip(cinema::timings_for(film, en)) {
                 g.cinema.scrub = Some(start);
                 for (w, h) in [(390.0, 680.0), (390.0, 844.0), (390.0, 980.0), (800.0, 430.0), (800.0, 680.0)] {
                     let mut s = Scene::new();
@@ -74,7 +75,7 @@ fn every_film_keeps_subtitles_and_controls_inside_the_viewport() {
             g.cinema.scrub = None;
             for (w, h) in [(390.0, 680.0), (390.0, 844.0), (390.0, 980.0), (800.0, 430.0), (800.0, 680.0)] {
                 let mut s = Scene::new();
-                cinema::render_viewport(&mut g, &mut s, w, h, T + cinema::total_ms(film) + 1, -1);
+                cinema::render_viewport(&mut g, &mut s, w, h, T + cinema::total_ms_for(film, en) + 1, -1);
                 assert!(s.hits.iter().any(|hit| hit.id == "cine:replay"));
                 assert!(s.hits.iter().all(|hit| hit.y >= 0.0 && hit.y + hit.h <= h && hit.x >= 0.0 && hit.x + hit.w <= w), "{} finished controls at {h}", film.id);
             }

@@ -69,8 +69,8 @@ Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe conte
 Comprobar e instalar la APK generada:
 
 ```sh
-java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.10.apk
-adb install -r out/Spam-to-Sats-1.0.10.apk
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.11.apk
+adb install -r out/Spam-to-Sats-1.0.11.apk
 ```
 
 `adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.
@@ -124,6 +124,18 @@ bash qa/desktop/run.sh es
 ```
 
 La última orden ejecuta JNI y genera capturas en `out/previews/`. Para jugar en un ordenador, usa la versión web.
+
+## Regenerar la narración (español e inglés)
+
+Las 45 pistas en español (`android/assets/vo/es/*.ogg`) y las 45 en inglés (`android/assets/vo/en/*.ogg`) están codificadas en Opus mono (20 kbps) y generadas en local a partir de `src/cinema.rs` con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) bajo licencia Apache 2.0 (véase `android/assets/vo/LICENSE-QWEN3-TTS.txt`). `tools/narrate.py` diseña voces sintéticas de narrador documental (`Qwen3-TTS-12Hz-1.7B-VoiceDesign`), sintetiza línea a línea con `Qwen3-TTS-12Hz-0.6B-Base`, comprueba la inteligibilidad con `openai/whisper-base`, mezcla el fondo ambiental con `ffmpeg` y escribe los tiempos exactos en `cues.json`. También admite `--engine piper` como alternativa ligera offline.
+
+```sh
+uv venv --python 3.12 ~/.cache/atlas-tts/venv
+uv pip install --python ~/.cache/atlas-tts/venv/bin/python qwen-tts soundfile transformers
+~/.cache/atlas-tts/venv/bin/python tools/narrate.py --engine qwen --lang all --codec opus --skip-existing
+# Para regenerar solo una película concreta:
+~/.cache/atlas-tts/venv/bin/python tools/narrate.py --engine qwen --lang es --only postage
+```
 
 ## Cambiar la dirección y el QR de donaciones
 

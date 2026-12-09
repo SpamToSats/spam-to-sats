@@ -1868,11 +1868,13 @@ fn every_era_has_an_opening_and_a_closing_film() {
         assert!(matches!(o.lines.last().unwrap().beat, cinema::Beat::Done));
         assert!(o.lines.len() >= 4);
     }
-    // Every film has narration cues for each of its lines.
+    // Every film has narration cues for each of its lines in both languages.
     for f in cinema::all_films() {
-        let t = cinema::timings(f);
-        assert_eq!(t.len(), f.lines.len());
-        assert!(t.windows(2).all(|w| w[1].0 >= w[0].1), "{}: lines overlap", f.id);
+        for en in [true, false] {
+            let t = cinema::timings_for(f, en);
+            assert_eq!(t.len(), f.lines.len());
+            assert!(t.windows(2).all(|w| w[1].0 >= w[0].1), "{}: lines overlap", f.id);
+        }
     }
 }
 
@@ -2104,7 +2106,7 @@ fn sliding_across_a_film_moves_it_back_and_forth() {
     assert_eq!(cinema::scrub(&mut g, 100.0, true, T), "", "only films are scrubbed");
     cinema::open(&mut g, "postage", T);
     let f = cinema::film("postage").unwrap();
-    let total = cinema::total_ms(f);
+    let total = cinema::total_ms_for(f, g.en());
     let line_at = |g: &mut Game, now: i64, vo: i64| {
         let out = ui::render(g, 845.0, now, vo);
         let (_, texts) = hash_atlas::draw::inspect(&out).unwrap();
@@ -3961,7 +3963,7 @@ fn every_film_can_be_dragged_back_and_forth_without_breaking() {
             g.p.muted = !voice;
             let mut now = T;
             cinema::open(&mut g, id, now);
-            let total = cinema::total_ms(cinema::film(id).unwrap());
+            let total = cinema::total_ms_for(cinema::film(id).unwrap(), g.en());
             let mut vo: i64 = 0;
             for step in 0..400i64 {
                 now += 33;
