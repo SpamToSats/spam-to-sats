@@ -21,6 +21,7 @@ You start by stamping emails by hand, chain the stamps into blocks, break the ch
 |---|---|
 | Android (arm64, Android 8+) | [Download the signed APK](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Build it yourself](docs/BUILD-ANDROID.md) |
 | Web / Linux, Windows and macOS browsers | [Play in your browser](https://spamtosats.com) · [Build static files](docs/BUILD-WEB.md). Tested in Chrome. |
+| Nostr (Genesis edition) | [Play the decentralized Genesis edition](https://npub10504el4egfeeyrjy9aym8tu4g8tzf0ycp3ztyjlae5u8e4krtyts9v2u9j.nsite.lol/): version 1.0.11 frozen as an nsite, served from Blossom servers through a signed Nostr note, with no domain or hosting company. It is not updated with new releases. |
 | iOS | Experimental web-view wrapper without donations; prepare its resources with `bash ios/build.sh`. No Xcode project or verified iOS build yet: [docs/BUILD-IOS.md](docs/BUILD-IOS.md) |
 
 For all commands, prerequisites and the status of each platform in Spanish, see [docs/BUILD.es.md](docs/BUILD.es.md). There is no native desktop application; `qa/desktop/` is a Linux JNI test and screenshot tool.

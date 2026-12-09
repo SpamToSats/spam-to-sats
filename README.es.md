@@ -20,6 +20,7 @@ En el laboratorio de ataques a BCH puedes ajustar el hashrate que desvías. Los 
 |---|---|
 | Android (arm64, Android 8 o superior) | [Descargar la APK firmada](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Compilarla](docs/BUILD-ANDROID.md) |
 | Web / navegadores de Linux, Windows y macOS | [Jugar en el navegador](https://spamtosats.com) · [Compilar la web](docs/BUILD.es.md#web-y-ordenadores). Probado en Chrome. |
+| Nostr (edición Génesis) | [Juega la edición Génesis descentralizada](https://npub10504el4egfeeyrjy9aym8tu4g8tzf0ycp3ztyjlae5u8e4krtyts9v2u9j.nsite.lol/): la versión 1.0.11 congelada como nsite, servida desde servidores Blossom mediante una nota firmada en Nostr, sin dominio ni empresa de hosting. No se actualiza con las nuevas versiones. |
 | iOS | Adaptador web experimental sin donaciones; prepara sus recursos con `bash ios/build.sh`. Todavía sin proyecto Xcode ni compilación verificada: [guía en español](docs/BUILD.es.md#ios) |
 
 **[Cómo compilar cada plataforma, en español](docs/BUILD.es.md):** requisitos, comandos, archivos generados y qué está probado. No hay una aplicación nativa de escritorio; `qa/desktop/` sirve para pruebas JNI y capturas en Linux. La arquitectura y los créditos están en el [README en inglés](README.md).
