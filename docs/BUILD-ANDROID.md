@@ -76,10 +76,12 @@ uv pip install --python ~/.cache/atlas-tts/venv/bin/python qwen-tts soundfile tr
 ~/.cache/atlas-tts/venv/bin/python tools/narrate.py --engine qwen --lang es --only <film id>
 ```
 
+After generating, run `python3 tools/vo_gain.py`. It lowers every film by 1 dB through the Opus header, without encoding again, so the peaks the encoder adds do not clip.
+
 ## Installing
 
 ```sh
-adb install -r out/Spam-to-Sats-1.0.11.apk
+adb install -r out/Spam-to-Sats-1.0.12.apk
 ```
 
 or copy the file to the phone and open it (allow installing from that source).

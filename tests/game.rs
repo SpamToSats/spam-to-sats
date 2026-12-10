@@ -4126,3 +4126,43 @@ fn extra_films_are_offered_by_the_goals_until_seen() {
     g.enter_era(era_index("gpu").unwrap(), T);
     assert!(cinema::pending_extra(&g).is_none());
 }
+
+#[test]
+fn small_controls_answer_a_fingertip_without_taking_taps_from_their_neighbours() {
+    use hash_atlas::draw::Hit;
+    let hit = |x: f32, y: f32, w: f32, h: f32, id: &str| Hit { x, y, w, h, id: id.into(), label: String::new() };
+    // A screen-wide background, a card, and on the card a "Watch" chip next
+    // to a small "x" chip, as the film notice on the mining page draws them.
+    let hits = vec![
+        hit(0.0, 0.0, 390.0, 800.0, "hash"),
+        hit(10.0, 100.0, 370.0, 60.0, "goal"),
+        hit(286.0, 172.0, 62.0, 22.0, "film"),
+        hit(352.0, 172.0, 24.0, 22.0, "skip"),
+    ];
+    let at = |x: f32, y: f32| ui::hit_index(&hits, x, y).map(|i| hits[i].id.as_str());
+    // On a control, nothing changes.
+    assert_eq!(at(364.0, 183.0), Some("skip"));
+    assert_eq!(at(300.0, 183.0), Some("film"));
+    assert_eq!(at(100.0, 130.0), Some("goal"));
+    // Just outside a small one, over its own background, it still answers.
+    assert_eq!(at(364.0, 200.0), Some("skip"), "below the chip");
+    assert_eq!(at(380.0, 183.0), Some("skip"), "right of the chip");
+    assert_eq!(at(300.0, 203.0), Some("film"), "below the wide chip");
+    assert!(ui::MIN_TOUCH >= 48.0);
+    // The gap between two chips goes to the one that needs the margin;
+    // the wide chip is wide enough already and keeps exactly its own width.
+    assert_eq!(at(347.0, 183.0), Some("film"));
+    assert_eq!(at(349.0, 183.0), Some("skip"));
+    // Where both margins reach, the nearer one wins.
+    assert_eq!(at(349.0, 200.0), Some("skip"));
+    assert_eq!(at(330.0, 200.0), Some("film"));
+    // A neighbour keeps its own taps: the card just above is not the chip's background.
+    assert_eq!(at(364.0, 159.0), Some("goal"));
+    // Far from everything small, the background answers as before.
+    assert_eq!(at(100.0, 400.0), Some("hash"));
+    assert_eq!(at(364.0, 215.0), Some("hash"), "past the fingertip margin");
+    // A small control under a full-screen layer drawn later stays unreachable.
+    let mut covered = hits.clone();
+    covered.push(hit(0.0, 0.0, 390.0, 800.0, "modal:close"));
+    assert_eq!(ui::hit_index(&covered, 364.0, 200.0).map(|i| covered[i].id.as_str()), Some("modal:close"));
+}

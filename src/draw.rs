@@ -32,7 +32,8 @@ pub const PANEL2: &str = "#152033";
 pub const EDGE: &str = "#24334B";
 pub const TEXT: &str = "#EAF0FA";
 pub const SOFT: &str = "#9CAAC1";
-pub const DIM: &str = "#5E6D86";
+/// Secondary text. At least 4.5:1 against every background above.
+pub const DIM: &str = "#7688A8";
 pub const AMBER: &str = "#FFB547";
 pub const AMBER_D: &str = "#3B2A10";
 pub const GREEN: &str = "#4CFFA0";

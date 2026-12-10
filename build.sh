@@ -53,7 +53,9 @@ fi
 
 echo "== 3/6 native library (aarch64-linux-android)"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 --remap-path-prefix=$HOME=/build --remap-path-prefix=$here=/src"
+# No path of the build machine goes into the library: the last matching
+# prefix wins, so a CARGO_HOME placed anywhere under $HOME reads as /cargo.
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 --remap-path-prefix=$HOME=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$here=/src"
 # Google Play does not allow the donation screen: the APK is built without it.
 cargo build --release --target aarch64-linux-android --features no_donations
 

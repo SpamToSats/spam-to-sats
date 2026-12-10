@@ -69,8 +69,8 @@ Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe conte
 Comprobar e instalar la APK generada:
 
 ```sh
-java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.11.apk
-adb install -r out/Spam-to-Sats-1.0.11.apk
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.12.apk
+adb install -r out/Spam-to-Sats-1.0.12.apk
 ```
 
 `adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.
@@ -136,6 +136,8 @@ uv pip install --python ~/.cache/atlas-tts/venv/bin/python qwen-tts soundfile tr
 # Para regenerar solo una película concreta:
 ~/.cache/atlas-tts/venv/bin/python tools/narrate.py --engine qwen --lang es --only postage
 ```
+
+Después de generar, ejecuta `python3 tools/vo_gain.py`. Baja 1 dB cada pista desde la cabecera Opus, sin volver a codificar, para que los picos que añade el codificador no saturen.
 
 ## Cambiar la dirección y el QR de donaciones
 

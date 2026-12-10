@@ -791,10 +791,46 @@ fn ok(b: bool, yes: &str) -> String {
     if b { yes } else { "deny" }.to_string()
 }
 
+/// The smallest touch target, in panel units (about 48 dp on a phone).
+pub const MIN_TOUCH: f32 = 48.0;
+
+/// The control under a finger. One drawn smaller than a fingertip also
+/// answers just outside its edge, up to `MIN_TOUCH` across, as long as that
+/// spot belongs to nothing else: to no control, or only to the background
+/// the small one sits on. A neighbour never loses a tap to it.
+pub fn hit_index(hits: &[Hit], x: f32, y: f32) -> Option<usize> {
+    let small = |b: &Hit| b.w < MIN_TOUCH || b.h < MIN_TOUCH;
+    let exact = hits.iter().rposition(|b| b.has(x, y));
+    if exact.is_some_and(|e| small(&hits[e])) {
+        return exact;
+    }
+    let mut best: Option<(usize, f32)> = None;
+    for (i, b) in hits.iter().enumerate().skip(exact.map_or(0, |e| e + 1)) {
+        if b.w <= 0.0 || b.h <= 0.0 || !small(b) {
+            continue;
+        }
+        let (px, py) = (((MIN_TOUCH - b.w) / 2.0).max(0.0), ((MIN_TOUCH - b.h) / 2.0).max(0.0));
+        if x < b.x - px || x >= b.x + b.w + px || y < b.y - py || y >= b.y + b.h + py {
+            continue;
+        }
+        if exact.is_some_and(|e| !hits[e].has(b.x + b.w / 2.0, b.y + b.h / 2.0)) {
+            continue;
+        }
+        let dx = (b.x - x).max(x - (b.x + b.w)).max(0.0);
+        let dy = (b.y - y).max(y - (b.y + b.h)).max(0.0);
+        let d = dx * dx + dy * dy;
+        // On a tie the one drawn later, on top, wins.
+        if best.is_none_or(|(_, least)| d <= least) {
+            best = Some((i, d));
+        }
+    }
+    best.map(|(i, _)| i).or(exact)
+}
+
 pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
     let was_catching_up = g.catchup_active();
     g.tick(now);
-    let Some(hit) = g.hits.iter().rev().find(|b| b.has(x, y)).cloned() else { return String::new() };
+    let Some(hit) = hit_index(&g.hits, x, y).map(|i| g.hits[i].clone()) else { return String::new() };
     let id = hit.id.as_str();
     if was_catching_up || g.catchup_active() || id == "catchup_boost" {
         if g.catchup_active() && id == "catchup_boost" {
@@ -1813,5 +1849,5 @@ pub fn a11y_point(g: &Game, i: usize) -> Option<(f32, f32)> {
     [(0.5, 0.5), (0.25, 0.5), (0.75, 0.5), (0.5, 0.25), (0.5, 0.75), (0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9)]
         .iter()
         .map(|(fx, fy)| (h.x + h.w * fx, h.y + h.h * fy))
-        .find(|&(x, y)| g.hits.iter().rposition(|b| b.has(x, y)) == Some(i))
+        .find(|&(x, y)| hit_index(&g.hits, x, y) == Some(i))
 }
