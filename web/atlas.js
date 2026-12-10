@@ -175,6 +175,11 @@
 
   // ---- Sound. Effects are small .wav files; the narration, one .ogg per film.
   var actx = null, buffers = {}, voice = null, voiceDone = false, userPaused = false, voiceRate = 1.0;
+  // A browser may refuse to start sound before the first touch (the opening
+  // film starts on its own, so on a first visit it always is refused on an
+  // iPhone). The track is then kept, the film runs on its own clock, and
+  // the first touch starts the voice at the point the film has reached.
+  var blocked = null;
   var VOL = { tap: 0.22, reward: 0.5, buy: 0.35, click: 0.25, deny: 0.22, era: 0.45 };
   var JITTER = { tap: 0.05, click: 0.04, buy: 0.03, reward: 0.02 };
   function audio() {
@@ -187,7 +192,31 @@
       });
     }
     if (actx && actx.state === 'suspended') actx.resume();
+    unblockVoice();
   }
+  function playVoice(v, from) {
+    var p = v.play();
+    if (p && p.then) p.then(function () { if (blocked && blocked.v === v) blocked = null; }, function (e) {
+      if (voice !== v) return;
+      if (e && e.name === 'NotAllowedError') blocked = { v: v, at: Date.now(), from: from === null ? v.currentTime : from };
+      // Paused before it began (a tap that pauses the film): it stays, and
+      // the next resume starts it.
+      else if (e && e.name === 'AbortError') { if (blocked && blocked.v === v) blocked = null; }
+      else voice = null;
+    });
+  }
+  function unblockVoice() {
+    var b = blocked;
+    if (!b || voice !== b.v) { blocked = null; return; }
+    if (userPaused || voiceDone || b.trying) return;
+    b.trying = true;
+    var t = b.from + (Date.now() - b.at) / 1000 * voiceRate;
+    try { b.v.currentTime = t; } catch (x) {}
+    playVoice(b.v, t);
+  }
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (t) {
+    document.addEventListener(t, function () { if (blocked) audio(); }, true);
+  });
   function sfx(n) {
     if (!actx || !buffers[n] || !(ex.ha_flags() & 1)) return;
     var s = actx.createBufferSource(), g = actx.createGain();
@@ -200,7 +229,7 @@
     var rel = cfg.vo + spec + '.ogg';
     return cfg.assets && cfg.assets[rel] ? cfg.assets[rel] : rel;
   }
-  function stopVoice() { if (voice) { voice.pause(); voice = null; } }
+  function stopVoice() { if (voice) { voice.pause(); voice = null; } blocked = null; }
   function startVoiceTrack(spec, triedFallback) {
     var v = new Audio(voiceUrl(spec));
     v.playbackRate = voiceRate;
@@ -215,7 +244,8 @@
         voice = null;
       }
     };
-    v.play().catch(function () { if (voice === v) voice = null; });
+    blocked = null;
+    playVoice(v, 0);
   }
   function voiceCmd(c) {
     if (c.indexOf('rate:') === 0) {
@@ -243,14 +273,15 @@
       var p = c.split(':');
       if (voice && p.length === 3) {
         voice.currentTime = (+p[2]) / 1000; voiceDone = false; userPaused = p[1] !== '1';
-        if (!userPaused) voice.play().catch(function () {});
+        if (blocked && blocked.v === voice) blocked = null;
+        if (!userPaused) playVoice(voice, null);
       }
     } else if (c === 'pause') { userPaused = true; if (voice) voice.pause(); }
-    else if (c === 'resume') { userPaused = false; if (voice && !voiceDone) { voice.playbackRate = voiceRate; voice.play().catch(function () {}); } }
+    else if (c === 'resume') { userPaused = false; if (voice && !voiceDone) { voice.playbackRate = voiceRate; playVoice(voice, null); } }
     else if (c === 'stop') stopVoice();
   }
   function voicePos() {
-    if (!voice) return -1;
+    if (!voice || blocked) return -1;
     if (voiceDone) return 1e9;
     return Math.round(voice.currentTime * 1000);
   }
@@ -361,7 +392,7 @@
   document.addEventListener('visibilitychange', function () {
     if (!ready) return;
     if (document.hidden) { ex.ha_flush(Date.now()); if (voice) voice.pause(); }
-    else { ex.ha_resume(Date.now()); if (voice && !userPaused && !voiceDone) voice.play().catch(function () {}); }
+    else { ex.ha_resume(Date.now()); if (voice && !userPaused && !voiceDone && !blocked) playVoice(voice, null); }
   });
   window.addEventListener('pagehide', function () { if (ready) ex.ha_flush(Date.now()); });
 
