@@ -83,7 +83,7 @@ The background music, `android/assets/media/music.m4a` (AAC, 96 kbps, one loop o
 ## Installing
 
 ```sh
-adb install -r out/Spam-to-Sats-1.0.12.apk
+adb install -r out/Spam-to-Sats-1.0.13.apk
 ```
 
 or copy the file to the phone and open it (allow installing from that source).
