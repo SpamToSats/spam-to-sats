@@ -1059,6 +1059,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         "haptics" => toggle(g, |p| &mut p.haptics),
         "awake" => toggle(g, |p| &mut p.awake),
         "ambient" => toggle(g, |p| &mut p.ambient),
+        "music" => toggle(g, |p| &mut p.music),
         "autofilm" => toggle(g, |p| &mut p.autofilm),
         "fullscreen" => {
             g.p.fullscreen = !g.p.fullscreen;

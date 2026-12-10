@@ -512,6 +512,16 @@ pub fn lights(g: &Game, s: &mut Scene, h: f32, now: i64) {
     }
 }
 
+/// Background music: its volume in percent, zero for silence. Films bring
+/// their own sound, so it steps aside for them.
+pub fn music(g: &Game) -> i32 {
+    if g.p.muted || !g.p.music || g.page == Page::Cinema || g.catchup_active() {
+        0
+    } else {
+        22
+    }
+}
+
 /// Room tone for the phone's speaker: which loop, how loud and how fast.
 /// Packed as kind | volume % << 8 | rate % << 16; zero is silence.
 pub fn sound(g: &Game) -> i32 {

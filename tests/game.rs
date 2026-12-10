@@ -4166,3 +4166,30 @@ fn small_controls_answer_a_fingertip_without_taking_taps_from_their_neighbours()
     covered.push(hit(0.0, 0.0, 390.0, 800.0, "modal:close"));
     assert_eq!(ui::hit_index(&covered, 364.0, 200.0).map(|i| covered[i].id.as_str()), Some("modal:close"));
 }
+
+#[test]
+fn background_music_follows_its_setting_and_rests_during_films() {
+    use hash_atlas::ambience::music;
+    let mut g = fresh("music", "es");
+    g.page = Page::Mine;
+    assert!(g.p.music, "on by default");
+    assert!(music(&g) > 0);
+    // A film has its own sound.
+    g.page = Page::Cinema;
+    assert_eq!(music(&g), 0);
+    // The switch in Settings turns it off, and it stays off.
+    g.page = Page::Settings;
+    g.scroll = 0.0;
+    ui::render(&mut g, 2400.0, T, -1);
+    let (x, y) = hit(&g, "music");
+    ui::press(&mut g, x, y, T);
+    assert!(!g.p.music);
+    g.page = Page::Mine;
+    assert_eq!(music(&g), 0);
+    let mut g = Game::open(g.dir.to_str().unwrap(), "es", WASM, T).unwrap();
+    assert!(!g.p.music, "the setting stays off after reopening");
+    // Silencing all sound silences the music too.
+    g.p.music = true;
+    g.p.muted = true;
+    assert_eq!(music(&g), 0);
+}

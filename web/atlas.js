@@ -192,6 +192,7 @@
       });
     }
     if (actx && actx.state === 'suspended') actx.resume();
+    touched = true;
     unblockVoice();
   }
   function playVoice(v, from) {
@@ -217,6 +218,34 @@
   ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (t) {
     document.addEventListener(t, function () { if (blocked) audio(); }, true);
   });
+  // ---- Background music: one looping track, as loud as the game says.
+  // It goes through a gain node where there is one, because an iPhone
+  // ignores the volume of an audio element.
+  var music = null, musicGain = null, musicVol = 0, musicAt = 0, touched = false;
+  function musicTick() {
+    var now = Date.now();
+    if (now - musicAt < 100) return;
+    musicAt = now;
+    var want = cfg.media && ex.ha_music && touched && !document.hidden ? ex.ha_music() / 100 : 0;
+    if (!music) {
+      if (want <= 0) return;
+      music = new Audio(cfg.assets && cfg.assets[cfg.media + 'music.m4a'] || cfg.media + 'music.m4a');
+      music.loop = true; music.preload = 'auto';
+      music.onerror = function () { music = { dead: true }; };
+      if (actx && actx.createMediaElementSource) {
+        try {
+          musicGain = actx.createGain(); musicGain.gain.value = 0;
+          actx.createMediaElementSource(music).connect(musicGain); musicGain.connect(actx.destination);
+        } catch (x) { musicGain = null; }
+      }
+      if (!musicGain) music.volume = 0;
+    }
+    if (music.dead) return;
+    musicVol += Math.max(-0.02, Math.min(0.01, want - musicVol));
+    if (musicVol <= 0) { musicVol = 0; if (!music.paused) music.pause(); return; }
+    if (musicGain) musicGain.gain.value = musicVol; else music.volume = musicVol;
+    if (music.paused) { var p = music.play(); if (p && p.catch) p.catch(function () {}); }
+  }
   function sfx(n) {
     if (!actx || !buffers[n] || !(ex.ha_flags() & 1)) return;
     var s = actx.createBufferSource(), g = actx.createGain();
@@ -391,7 +420,7 @@
   });
   document.addEventListener('visibilitychange', function () {
     if (!ready) return;
-    if (document.hidden) { ex.ha_flush(Date.now()); if (voice) voice.pause(); }
+    if (document.hidden) { ex.ha_flush(Date.now()); if (voice) voice.pause(); if (music && !music.dead) { music.pause(); musicVol = 0; } }
     else { ex.ha_resume(Date.now()); if (voice && !userPaused && !voiceDone && !blocked) playVoice(voice, null); }
   });
   window.addEventListener('pagehide', function () { if (ready) ex.ha_flush(Date.now()); });
@@ -478,6 +507,7 @@
       }
       var n = ex.ha_frame_viewport(W, logicalH, Date.now(), voicePos());
       play(ex.ha_out(), n);
+      musicTick();
       if (ex.ha_a11y) syncA11y();
     } else {
       ctx.fillStyle = '#ffb547'; ctx.textAlign = 'center';

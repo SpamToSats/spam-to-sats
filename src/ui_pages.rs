@@ -960,6 +960,7 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     let (yes, no) = if en { ("ON", "OFF") } else { ("SÍ", "NO") };
     let v = |b: bool| if b { yes } else { no };
     y = toggle_row(s, y, if en { "Sound effects" } else { "Efectos de sonido" }, v(!g.p.muted), !g.p.muted, "audio");
+    y = toggle_row(s, y, if en { "Background music" } else { "Música de fondo" }, v(g.p.music), g.p.music, "music");
     if cfg!(not(target_arch = "wasm32")) {
         y = toggle_row(s, y, if en { "Room tone (fans, machines)" } else { "Sonido de la sala (ventiladores)" }, v(g.p.ambient), g.p.ambient, "ambient");
     }

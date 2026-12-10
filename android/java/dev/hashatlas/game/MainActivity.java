@@ -53,6 +53,10 @@ public final class MainActivity extends Activity {
     private long pausedAt;
     private String errorText, pendingEvent;
     private MediaPlayer voice;
+    private MediaPlayer music;
+    private boolean musicPrepared, musicFailed;
+    private float musicVol;
+    private long musicAt;
     private boolean voicePrepared, voiceDone;
     private float voiceRate = 1.0f;
     private AudioManager audioManager;
@@ -189,6 +193,46 @@ public final class MainActivity extends Activity {
         sfx.setVolume(roomStream, roomVol, roomVol);
         sfx.setRate(roomStream, Math.max(0.5f, Math.min(2f, rate)));
     }
+    /**
+     * Background music: one looping track whose volume comes from
+     * Native.music(). It fades in and out, and rests while it is silent.
+     */
+    private void musicTone() {
+        float want = paused || !ready || busy || focusDucked ? 0f : Native.music() / 100f;
+        if (music == null) {
+            if (want <= 0f || musicFailed) return;
+            MediaPlayer p = new MediaPlayer();
+            try (AssetFileDescriptor fd = getAssets().openFd("media/music.m4a")) {
+                p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+                p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                p.setLooping(true);
+                p.setVolume(0f, 0f);
+                p.setOnPreparedListener(m -> { if (music == m) musicPrepared = true; });
+                p.setOnErrorListener((m, w, x) -> { if (music == m) { stopMusic(); musicFailed = true; } return true; });
+                music = p; musicPrepared = false; musicVol = 0f;
+                p.prepareAsync();
+            } catch (Exception e) {
+                try { p.release(); } catch (Exception ignored) {}
+                music = null; musicFailed = true;
+            }
+            return;
+        }
+        if (!musicPrepared) return;
+        try {
+            musicVol += Math.max(-0.02f, Math.min(0.01f, want - musicVol));
+            if (musicVol <= 0f) { musicVol = 0f; if (music.isPlaying()) music.pause(); return; }
+            music.setVolume(musicVol, musicVol);
+            if (!music.isPlaying()) music.start();
+        } catch (IllegalStateException e) { stopMusic(); }
+    }
+    private void pauseMusic() {
+        musicVol = 0f;
+        try { if (music != null && musicPrepared && music.isPlaying()) music.pause(); } catch (IllegalStateException ignored) {}
+    }
+    private void stopMusic() {
+        if (music != null) { try { music.release(); } catch (Exception ignored) {} }
+        music = null; musicPrepared = false; musicVol = 0f;
+    }
     private void stopRoomTone() {
         if (sfx != null && roomStream != 0) sfx.stop(roomStream);
         roomStream = 0; roomKind = 0; roomVol = 0f;
@@ -265,6 +309,7 @@ public final class MainActivity extends Activity {
             focusDucked = true;
             if (voice != null && voicePrepared && voice.isPlaying()) voice.pause();
             stopRoomTone();
+            pauseMusic();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
             if (voice != null && voicePrepared) voice.setVolume(0.25f, 0.25f);
         } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
@@ -409,6 +454,7 @@ public final class MainActivity extends Activity {
         if (voice != null && voicePrepared && voice.isPlaying()) voice.pause();
         abandonVoiceFocus();
         stopRoomTone();
+        pauseMusic();
         super.onPause();
     }
     @Override protected void onResume() {
@@ -432,6 +478,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         stopVoice();
+        stopMusic();
         if (sfx != null) sfx.release();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
@@ -688,6 +735,7 @@ public final class MainActivity extends Activity {
             long now = System.currentTimeMillis();
             p.setShader(null);
             roomTone(now);
+            if (now - musicAt >= 100) { musicAt = now; musicTone(); }
             if (ready && !busy) {
                 try {
                     if (DrawList.play(Native.frameViewport(logicalW, logicalH, now, voicePos()), this) < 0)

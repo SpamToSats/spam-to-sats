@@ -25,6 +25,7 @@ public final class Native {
     public static native String uiLang();
     /** Room tone: kind | volume % << 8 | rate % << 16; 0 is silence. */
     public static native int ambience();
+    public static native int music();
     /** 1 sound, 2 haptics, 4 keep the screen awake, 8 full screen; bits 4–5: auto/portrait/landscape. */
     public static native int flags();
     /** Named controls on screen, one per line: x, y, w, h and label separated by tabs. */

@@ -93,6 +93,11 @@ mod android {
     pub extern "system" fn Java_dev_hashatlas_game_Native_ambience(_: JNIEnv, _: JClass) -> jint {
         with(|g| ambience::sound(g)).unwrap_or(0)
     }
+    /// Background music: volume in percent (0: silence).
+    #[no_mangle]
+    pub extern "system" fn Java_dev_hashatlas_game_Native_music(_: JNIEnv, _: JClass) -> jint {
+        with(|g| ambience::music(g)).unwrap_or(0)
+    }
     /// Bit flags for the bridge: 1 sound, 2 haptics, 4 keep awake, 8 fullscreen,
     /// bits 4..5 orientation (0..2), bits 6..7 narration speed (0: 1×, 1: 1.25×, 2: 1.5×).
     #[no_mangle]

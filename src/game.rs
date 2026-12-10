@@ -509,6 +509,8 @@ pub struct Prefs {
     pub awake: bool,
     /// Room tone: fans and machines, following what happens in the room.
     pub ambient: bool,
+    /// Background music, outside films.
+    pub music: bool,
     /// Hide Android's status and navigation bars.
     pub fullscreen: bool,
     /// 0 automatic, 1 portrait, 2 landscape; absent in older preferences.
@@ -525,7 +527,7 @@ pub struct Prefs {
 }
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, vo_speed: 100, haptics: true, awake: false, ambient: true, fullscreen: true, orientation: 0, dev: false, autofilm: true, offline_ticks: 2000, ui_interval_ms: 33 }
+        Prefs { lang: "en".into(), muted: false, reduced: false, seen: Vec::new(), voice: true, vo_speed: 100, haptics: true, awake: false, ambient: true, music: true, fullscreen: true, orientation: 0, dev: false, autofilm: true, offline_ticks: 2000, ui_interval_ms: 33 }
     }
 }
 

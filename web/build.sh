@@ -24,6 +24,6 @@ cp web/index.html web/atlas.js "$out/"
 cp android/res/drawable/icon.png "$out/favicon.png"
 cp LICENSE "$out/LICENSE.txt"
 cp android/assets/fonts/*.ttf android/assets/fonts/OFL-*.txt "$out/fonts/"
-cp android/assets/media/*.wav "$out/media/"
+cp android/assets/media/*.wav android/assets/media/music.m4a "$out/media/"
 cp -R android/assets/vo/. "$out/vo/"
 du -sh "$out" | sed 's/^/built: /'

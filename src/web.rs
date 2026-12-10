@@ -146,6 +146,11 @@ pub extern "C" fn ha_lang() -> usize {
 pub extern "C" fn ha_ambience() -> i32 {
     with(|g| ambience::sound(g)).unwrap_or(0)
 }
+/// Background music: volume in percent; 0 is silence.
+#[no_mangle]
+pub extern "C" fn ha_music() -> i32 {
+    with(|g| ambience::music(g)).unwrap_or(0)
+}
 /// 1 sound, 2 haptics, 4 keep awake, 8 fullscreen, bits 4..5 orientation, bits 6..7 narration speed.
 #[no_mangle]
 pub extern "C" fn ha_flags() -> i32 {
