@@ -23,6 +23,8 @@ cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/web/hash_atlas.wasm" "$ou
 cp web/index.html web/atlas.js "$out/"
 cp android/res/drawable/icon.png "$out/favicon.png"
 cp LICENSE "$out/LICENSE.txt"
+# Digital Asset Links: the site states that the Android app (dev.hashatlas.game) is its own.
+if [[ "${1:-}" != "--ios" ]]; then mkdir -p "$out/.well-known"; cp web/.well-known/assetlinks.json "$out/.well-known/"; fi
 cp android/assets/fonts/*.ttf android/assets/fonts/OFL-*.txt "$out/fonts/"
 cp android/assets/media/*.wav android/assets/media/music.m4a "$out/media/"
 cp -R android/assets/vo/. "$out/vo/"

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.hashatlas.game",
+      "sha256_cert_fingerprints": [
+        "E8:B3:87:8D:50:C8:44:1B:48:75:86:8D:83:0B:62:ED:3B:20:BC:75:E1:7B:4D:23:4A:E5:97:CB:37:64:BE:DC"
+      ]
+    }
+  }
+]
