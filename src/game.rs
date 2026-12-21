@@ -1566,13 +1566,32 @@ impl Game {
             Req::Research(id) => self.has(id),
         }
     }
-    /// Mean fees per block right now, from real history (BTC).
-    pub fn fee_btc_now(&mut self) -> f64 {
+    /// Historical baseline mean fees per 10-minute block at this height (BTC).
+    pub fn base_fee_btc(&mut self) -> f64 {
         if self.kind() != Kind::Main {
             return 0.0;
         }
         let h = self.core.height().max(self.era().height);
         crate::fees_data::mean_fee_sat(h) / 1e8
+    }
+    /// Block-pace multiplier on per-block fees: slower blocks gather more
+    /// seconds of incoming transactions (more txs per block when space allows,
+    /// or higher sat/vB bidding when full), keeping era fees/second steady.
+    pub fn fee_pace_mult(&mut self) -> f64 {
+        if self.kind() != Kind::Main {
+            return 1.0;
+        }
+        let total = self.my_rate() + self.others_rate();
+        let diff = self.core.difficulty();
+        if total > 0.0 && diff > 0.0 {
+            ((diff * sim::TWO_32 / total) / MAIN_TARGET_S).clamp(0.5, 2.5)
+        } else {
+            1.0
+        }
+    }
+    /// Mean fees per block right now, from real history scaled by block pace (BTC).
+    pub fn fee_btc_now(&mut self) -> f64 {
+        self.base_fee_btc() * self.fee_pace_mult()
     }
     /// Whether this mode distributes the chain's rewards (launch/research checked separately).
     pub fn merged_available(&self, id: &str) -> bool {
@@ -1705,7 +1724,7 @@ impl Game {
             return 0.0;
         }
         let height = self.core.height().max(e.height);
-        let reward = btc(self.core.subsidy_sat(height)) + self.fee_btc_now();
+        let reward = btc(self.core.subsidy_sat(height)) + self.base_fee_btc();
         // Everything is priced for a miner of the size you can be in this era.
         reward * 144.0 * 0.10 * player_scale(self.s.era)
     }
@@ -1789,7 +1808,7 @@ impl Game {
         let h = &HARDWARE[i];
         let lot_hs = h.hs * self.lot_units(i) as f64;
         let hh = self.core.height().max(e.height);
-        let reward = btc(self.core.subsidy_sat(hh)) + self.fee_btc_now();
+        let reward = btc(self.core.subsidy_sat(hh)) + self.base_fee_btc();
         let others = self.others_rate().max(e.net_hs).max(1.0);
         let mine = (self.raw_rate() - self.s.era_start_rate).max(0.0);
         let history = self.history_rate().max(1.0);
@@ -2868,6 +2887,11 @@ impl Game {
                 c.set_param(sim::P_SIGNAL_ME, 0.0);
             }
         }
+        let rate = self.my_rate() + 0.0;
+        let installed = self.installed_rate();
+        self.core.set_param(sim::P_REACT_HS, installed);
+        self.core.set_param(sim::P_PLAYER_HS, rate);
+        self.core.flush_params();
         if e.kind == Kind::Main {
             let stale = if self.pool_active() { self.pool_stale() } else { self.stale_p() };
             // Seconds a block needs to get in or out of each node. The pools'
@@ -2908,12 +2932,8 @@ impl Game {
             c.set_param(sim::P_FEE_BONUS, fees);
             c.set_param(sim::P_SIGNAL_NET, ramp);
             c.set_param(sim::P_SIGNAL_ME, if sig { 1.0 } else { 0.0 });
+            c.flush_params();
         }
-        let rate = self.my_rate() + 0.0;
-        let installed = self.installed_rate();
-        self.core.set_param(sim::P_REACT_HS, installed);
-        self.core.set_param(sim::P_PLAYER_HS, rate);
-        self.core.flush_params();
     }
 
     // -------------------------------------------------------------------
@@ -3296,7 +3316,7 @@ impl Game {
         if self.kind() == Kind::Main {
             let h = self.core.height();
             let mult = hash_drop_at(h);
-            if (mult - self.last_drop_mult).abs() > 1e-6 {
+            if (mult - self.last_drop_mult).abs() > 1e-6 || d_ret > 0 {
                 self.apply_params();
             }
             if let Some(d) = active_hash_drop(h) {

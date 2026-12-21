@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.16] - 2026-12-22
+
+### Added
+- **Pace-scaled per-block fees**: Per-block transaction fees now scale with the live expected block interval relative to the 10-minute target (`0.5×`–`2.5×`), keeping each epoch's transaction-fee inflow per simulated second consistent while slower blocks pack more waiting transactions and fee pressure into every block until difficulty retargets.
+- **Fee-accumulation context in difficulty-drop popups**: Updated the bilingual milestone cards for `capitulation2011` (`#151,200`), `chinaban` (`#689,472`), and `storm` (`#935,424`) to explain how slower blocks accumulate more transactions and fees per block before the downward difficulty adjustment.
+
 ## [1.0.15] - 2026-12-22
 
 ### Added

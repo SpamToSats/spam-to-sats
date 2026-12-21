@@ -4290,6 +4290,19 @@ fn historical_hash_drops_slow_blocks_stretch_retarget_eta_and_lower_difficulty()
     assert!((others_after / others_before - 0.72).abs() < 0.02, "{others_after} / {others_before}");
     assert!(eta_after > eta_before * 1.25 && eta_after > 18.0 * 86_400.0, "before={eta_before} after={eta_after}");
 
+    // Slower blocks pack more waiting transactions/fees per block while keeping
+    // network fees per simulated second invariant for the epoch.
+    let block_s_drop = eta_after / 2016.0;
+    let base_fee = g.base_fee_btc();
+    let fee_drop = g.fee_btc_now();
+    assert!(base_fee > 0.0);
+    assert!((g.fee_pace_mult() - block_s_drop / MAIN_TARGET_S).abs() < 1e-9);
+    assert!(fee_drop > base_fee * 1.35, "base={base_fee} drop={fee_drop}");
+    assert!((g.core.param(sim::P_FEE_MEAN) - fee_drop * 1e8).abs() < 1e-3, "P_FEE_MEAN must use freshly flushed network rate");
+    let fee_per_sec_base = base_fee / MAIN_TARGET_S;
+    let fee_per_sec_drop = fee_drop / block_s_drop;
+    assert!(((fee_per_sec_drop - fee_per_sec_base) / fee_per_sec_base).abs() < 1e-9, "base/s={fee_per_sec_base} drop/s={fee_per_sec_drop}");
+
     // The Mine screen shows the stretched retarget ETA.
     g.page = Page::Mine;
     let out = ui::render(&mut g, 845.0, T, -1);
@@ -4309,6 +4322,9 @@ fn historical_hash_drops_slow_blocks_stretch_retarget_eta_and_lower_difficulty()
     assert!(g.core.height() >= 689_472, "height={}", g.core.height());
     assert!(g.s.drops_seen.iter().any(|x| x == "china2"), "{:?}", g.s.drops_seen);
     assert!(g.core.difficulty() < diff0 * 0.9, "diff {} should have dropped below {}", g.core.difficulty(), diff0);
+    // Once difficulty retargets downward to match the lower hash rate, block pace
+    // and per-block fee multiplier return close to 10-minute normal (~1.0).
+    assert!((g.fee_pace_mult() - 1.0).abs() < 0.08, "pace after retarget={}", g.fee_pace_mult());
     assert!(g.s.ms_queue.iter().any(|x| x == "chinaban") || g.s.ms_done.iter().any(|x| x == "chinaban"));
 
     // Both Pizza-style difficulty-drop popups can be re-read in Timeline and Questions.
