@@ -388,3 +388,26 @@ fn empty_sats_categories_cannot_be_sold() {
         }
     }
 }
+
+#[test]
+fn every_luck_quiz_popup_retains_all_three_answers() {
+    for lang in ["en", "es"] {
+        let mut g = fresh("luck-popups", lang);
+        g.enter_era(era_index("pools").unwrap(), T);
+        ready(&mut g);
+        g.s.ms_queue.clear();
+        for q in LUCK_QUIZ {
+            g.s.luck_queue = vec![q.id.to_string()];
+            g.s.luck_reason = "Mala racha en solitario: 26 bloques seguidos sin encontrar ninguno (~208 % de tu espera media).".into();
+            for &(w, h) in VIEWS {
+                g.luck_phase = 0;
+                for i in 0..q.options.len() {
+                    modal_control(&mut g, &format!("luck:a:{i}"), w, h);
+                }
+                g.luck_phase = 1;
+                g.luck_choice = Some(q.answer);
+                modal_control(&mut g, "luck:close", w, h);
+            }
+        }
+    }
+}

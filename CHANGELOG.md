@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.17] - 2026-12-22
+
+### Changed
+- **Active unlucky-streak randomness popups (+2% hash rate each)**: The 3 memorylessness/randomness questions now trigger one at a time as modal popups during active play from Chapter 10 (`pools`) onwards whenever you hit an unlucky streak (`200%` expected wait or `50` consecutive missed blocks in Solo, `300%` expected pool wait in Proportional/TIDES pools, or a `410%`–`460%` slow-block drought, calibrated to ~1 hour of active play per trigger at `×10`). Each question answered right on its try awards a permanent **+2% hash-rate bonus** (up to **+6%** total) and remains reviewable under **More → Questions**.
+
 ## [1.0.16] - 2026-12-22
 
 ### Added

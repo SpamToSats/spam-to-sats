@@ -4198,14 +4198,15 @@ fn background_music_follows_its_setting_and_rests_during_films() {
 fn pools_memorylessness_and_flapduck_quizzes() {
     let pools = era_index("pools").unwrap();
     let qs = quizzes_for(pools);
-    assert_eq!(qs.len(), 4, "expected original pools question + 3 memorylessness questions");
-    for (i, q) in qs.iter().enumerate() {
-        assert!(q.answer < 3, "quiz {i} answer out of range");
-        assert!(!q.explain.es.is_empty() && !q.explain.en.is_empty(), "quiz {i} missing explanation");
+    assert_eq!(qs.len(), 1, "pools chapter keeps its single static checkpoint question");
+    assert_eq!(LUCK_QUIZ.len(), 3, "three unlucky-streak randomness popups");
+    for (i, q) in LUCK_QUIZ.iter().enumerate() {
+        assert!(q.answer < 3, "luck quiz {i} answer out of range");
+        assert!(!q.explain.es.is_empty() && !q.explain.en.is_empty(), "luck quiz {i} missing explanation");
     }
-    assert!(qs[1].q.es.contains("2 horas") && qs[1].options[qs[1].answer as usize].es.contains("10 minutos"));
-    assert!(qs[2].q.es.contains("solitario") && qs[2].options[qs[2].answer as usize].es.starts_with("No:"));
-    assert!(qs[3].q.es.contains("5 bloques") && qs[3].options[qs[3].answer as usize].es.contains("10 minutos"));
+    assert!(LUCK_QUIZ[0].q.es.contains("2 horas") && LUCK_QUIZ[0].options[LUCK_QUIZ[0].answer as usize].es.contains("10 minutos"));
+    assert!(LUCK_QUIZ[1].q.es.contains("solitario") && LUCK_QUIZ[1].options[LUCK_QUIZ[1].answer as usize].es.starts_with("No:"));
+    assert!(LUCK_QUIZ[2].q.es.contains("5 bloques") && LUCK_QUIZ[2].options[LUCK_QUIZ[2].answer as usize].es.contains("10 minutos"));
 
     let mut g = fresh("flapduck", "es");
     ready(&mut g);
@@ -4213,41 +4214,110 @@ fn pools_memorylessness_and_flapduck_quizzes() {
     g.enter_era(pools, T);
     g.era_card_seen = true;
     g.s.ms_done = MILESTONES.iter().map(|m| m.id.to_string()).collect();
+    g.s.era_node_ups = 1;
+    g.s.next_node_fault = i64::MAX / 2;
+    g.s.next_dev_fault = i64::MAX / 2;
+    g.s.next_net_fault = i64::MAX / 2;
+    g.s.next_outage = i64::MAX / 2;
     // In pools, `follow_for(9) = 7.5` caps player share at ~11.8%.
     g.s.hw[3] = 200;
     g.s.speeds = vec![1, 10];
     g.s.speed = 10;
     g.apply_params();
-    assert!(!g.pool_active() && g.share() > 0.10 && g.share() < 0.20, "share={}", g.share());
+    g.check_achievements(T);
+    let research = g.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
+
+    // Offline (`quiet = true`) play NEVER triggers or accumulates unlucky streaks.
     let mut now = T;
-    let mut asked = false;
-    for _ in 0..2_000 {
+    for _ in 0..500 {
+        now += 1000;
+        g.step(20.0, now, true);
+    }
+    assert!(g.luck_current().is_none() && g.s.luck_done.is_empty(), "offline play must not trigger luck popup");
+
+    // 1) Active solo play (`quiet = false`): triggers ONE popup on >=200% solo miss streak (or >=460% block drought).
+    for _ in 0..3_000 {
         now += 1000;
         g.step(10.0, now, false);
-        if g.s.solo_streak_asked {
-            asked = true;
+        if g.luck_current().is_some() {
             break;
         }
     }
-    assert!(asked, "expected unlucky solo streak nudge to fire");
-    assert!(g.feed.iter().any(|(m, _, _)| m.contains("Mala racha en solitario")), "{:?}", g.feed);
-    // Joining a pool resets the live streak counters.
-    assert!(g.join_pool(0, now));
-    assert_eq!(g.s.solo_miss_streak, 0);
-    assert_eq!(g.s.solo_miss_expected, 0.0);
-
-    // Answering all 3 memorylessness questions grants a permanent +2% hash-rate bonus.
+    let (idx1, rev1) = g.luck_current().expect("expected 1st active unlucky-streak popup");
+    assert!(!rev1 && g.s.luck_queue.len() == 1, "only 1 question pops up per streak");
+    g.last_real = now;
+    let out = ui::render(&mut g, 680.0, now, -1);
+    assert!(hash_atlas::draw::inspect(&out).is_ok());
+    assert!(g.hits.iter().any(|h| h.id == "luck:a:0") && g.hits.iter().any(|h| h.id == "luck:a:2"));
     g.check_achievements(now);
     let base_mult = g.hash_mult();
-    assert_eq!(g.pools_memory_bonus(), 0.0);
-    assert!(g.answer_quiz_n(1, qs[1].answer, now));
-    assert_eq!(g.pools_memory_bonus(), 0.0);
-    assert!(g.answer_quiz_n(2, qs[2].answer, now));
-    assert_eq!(g.pools_memory_bonus(), 0.0);
-    assert!(g.answer_quiz_n(3, qs[3].answer, now));
-    assert!((g.pools_memory_bonus() - 0.02).abs() < 1e-12);
-    let research = g.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
-    assert!((g.hash_mult() - base_mult - 0.02 * research).abs() < 1e-9, "before={base_mult} after={} research={research}", g.hash_mult());
+    assert!(g.luck_answer(LUCK_QUIZ[idx1].answer, now));
+    assert!((g.luck_bonus_total() - 0.02).abs() < 1e-12);
+    assert!((g.hash_mult() - base_mult - 0.02 * research).abs() < 1e-9);
+    g.luck_close(now);
+    assert!(g.luck_current().is_none());
+
+    // 2) Move to Chapter 11 (`handover`) and join a Proportional pool: proves triggers continue AFTER Chapter 10
+    // and work in Proportional pools (`300%` pool miss streak or `460%` slow block), awarding another +2% (+4% total).
+    let handover = era_index("handover").unwrap();
+    g.enter_era(handover, now);
+    g.era_card_seen = true;
+    g.s.ms_done = MILESTONES.iter().map(|m| m.id.to_string()).collect();
+    g.s.era_node_ups = 1;
+    g.s.next_node_fault = i64::MAX / 2;
+    g.s.next_dev_fault = i64::MAX / 2;
+    g.s.next_net_fault = i64::MAX / 2;
+    g.s.next_outage = i64::MAX / 2;
+    g.s.hw[3] = 2_000;
+    g.s.speeds = vec![1, 10];
+    g.s.speed = 10;
+    assert!(g.join_pool(0, now)); // Proportional scheme
+    g.apply_params();
+    for _ in 0..4_000 {
+        now += 1000;
+        g.step(10.0, now, false);
+        if g.luck_current().is_some() {
+            break;
+        }
+    }
+    let (idx2, _) = g.luck_current().expect("expected 2nd active unlucky-streak popup in later chapter");
+    assert_ne!(idx2, idx1);
+    g.check_achievements(now);
+    let mult_before_2 = g.hash_mult();
+    let res2 = g.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
+    assert!(g.luck_answer(LUCK_QUIZ[idx2].answer, now));
+    assert!((g.luck_bonus_total() - 0.04).abs() < 1e-12);
+    assert!((g.hash_mult() - mult_before_2 - 0.02 * res2).abs() < 1e-9);
+    g.luck_close(now);
+
+    // 3) Join a PPS pool (`410%` slow-block drought): 3rd unlucky streak pops up the final unseen question (+6% total).
+    assert!(g.join_pool(1, now)); // PPS scheme
+    g.apply_params();
+    for _ in 0..4_000 {
+        now += 1000;
+        g.step(10.0, now, false);
+        if g.luck_current().is_some() {
+            break;
+        }
+    }
+    let (idx3, _) = g.luck_current().expect("expected 3rd active unlucky-streak popup in PPS pool");
+    assert!(idx3 != idx1 && idx3 != idx2);
+    g.check_achievements(now);
+    let mult_before_3 = g.hash_mult();
+    let res3 = g.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
+    assert!(g.luck_answer(LUCK_QUIZ[idx3].answer, now));
+    assert!((g.luck_bonus_total() - 0.06).abs() < 1e-12);
+    assert!((g.hash_mult() - mult_before_3 - 0.02 * res3).abs() < 1e-9);
+    g.luck_close(now);
+    assert_eq!(g.s.luck_done.len(), 3);
+
+    // Seen unlucky-streak questions can be reviewed in More -> Questions.
+    g.scroll = 0.0;
+    g.last_real = now;
+    g.page = Page::Quizzes;
+    let out = ui::render(&mut g, 4000.0, now, -1);
+    let (_, texts) = hash_atlas::draw::inspect(&out).unwrap();
+    assert!(texts.iter().any(|t| t.contains("PREGUNTAS DE MALA RACHA")), "{texts:?}");
 }
 
 #[test]

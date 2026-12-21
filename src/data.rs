@@ -1303,15 +1303,6 @@ pub static QUIZ: &[QuizDef] = &[
     QuizDef { era: "pools", q: l!("¿Qué cambias al pasar de minar en solitario a un pool?", "What do you trade when you move from solo mining to a pool?"),
         options: [l!("Nada: es lo mismo con otro nombre", "Nothing: it is the same under another name"), l!("Ingresos más regulares y sin mantener un nodo, a cambio de una comisión y de confiar en el pool", "Steadier income and no node to maintain, for a fee and for trusting the pool"), l!("Más bitcoin en total, porque el pool mina más rápido", "More bitcoin overall, because the pool mines faster")],
         answer: 1, explain: l!("De media se gana casi lo mismo. El pool decide qué entra en los bloques y cuándo cobras.", "On average you earn about the same. The pool decides what goes into blocks and when you are paid.") },
-    QuizDef { era: "pools", q: l!("En una situación normal, sin cortes de mineros a escala global, lleva 2 horas sin caer un bloque. Desde ese momento, ¿cuál es el tiempo medio esperado hasta el próximo bloque?", "Under normal conditions, with no global miner shutdown, 2 hours have passed without a block. From that moment on, what is the expected average time until the next block?"),
-        options: [l!("10 minutos: el trabajo anterior no determina el futuro", "10 minutes: past work does not determine the future"), l!("Menos de 10 min: con tanto esfuerzo ya queda menos", "Under 10 min: after so much effort, less time remains"), l!("Más de 10 min: si tarda tanto, tardará mucho más", "Over 10 min: if it took this long, it will take much longer")],
-        answer: 0, explain: l!("Minar no tiene memoria: cada hash es independiente y el trabajo fallido se descarta. Desde cualquier instante, la espera media sigue siendo 10 minutos.", "Mining is memoryless: every hash is independent and failed work does not carry over. From any moment, the expected wait is still 10 minutes.") },
-    QuizDef { era: "pools", q: l!("Minas en solitario, tienes mala suerte y se te escapan varios bloques seguidos. ¿Han aumentado tus probabilidades de encontrar el próximo bloque?", "You are mining solo, hit an unlucky streak, and miss several blocks in a row. Have your chances of finding the next block increased?"),
-        options: [l!("Sí: tras varios fallos seguidos, por estadística ya toca", "Yes: after several misses in a row, you are due for one"), l!("No: tu probabilidad en el próximo bloque sigue igual", "No: your chance on the next block is unchanged"), l!("No, han bajado: la mala racha empeora el siguiente", "No, they dropped: the bad streak hurts the next try")],
-        answer: 1, explain: l!("Creer que una mala racha acerca el siguiente acierto es la falacia del jugador. Cada bloque es un sorteo independiente proporcional a tu parte del hash.", "Believing a bad streak makes the next win more likely is the gambler's fallacy. Every block is an independent draw equal to your share of the hash rate.") },
-    QuizDef { era: "pools", q: l!("En una situación normal, acaban de caer 5 bloques seguidos en 3 minutos. Desde ese momento, ¿cuál es el tiempo medio esperado hasta el siguiente bloque?", "Under normal conditions, 5 blocks have just landed in 3 minutes. From that moment on, what is the expected average time until the next block?"),
-        options: [l!("10 minutos: los bloques anteriores no condicionan el siguiente", "10 minutes: earlier blocks do not affect the next one"), l!("Menos de 10 min: la red viene rápida y caerá enseguida", "Under 10 min: the network is fast, so the next comes soon"), l!("Más de 10 min: tras 5 seguidos toca esperar para compensar", "Over 10 min: after 5 so quickly, it must slow to balance")],
-        answer: 0, explain: l!("La red ni se «calienta» ni compensa las rachas rápidas. Mientras no cambie la dificultad, cada bloque nuevo es independiente y la espera media sigue siendo 10 minutos.", "The network neither gets hot nor balances fast streaks. Until difficulty adjusts, every new block is independent and the expected wait stays at 10 minutes.") },
     QuizDef { era: "handover", q: l!("Satoshi deja el proyecto en 2011. ¿Quién decide desde entonces las reglas de Bitcoin?", "Satoshi leaves the project in 2011. Who decides Bitcoin's rules from then on?"),
         options: [l!("Gavin Andresen, su sucesor", "Gavin Andresen, his successor"), l!("Cada nodo, que solo acepta lo que cumple sus reglas", "Each node, which only accepts what follows its rules"), l!("El pool con más hash rate", "The pool with the most hash rate")],
         answer: 1, explain: l!("Quien publica el programa propone; quien lo ejecuta decide. Un bloque que rompa las reglas lo rechazan los nodos, venga de quien venga.", "Whoever publishes the program proposes; whoever runs it decides. A block that breaks the rules is rejected by the nodes, whoever it comes from.") },
@@ -1369,6 +1360,52 @@ pub fn quiz_for(era: usize) -> Option<&'static QuizDef> {
     let id = ERAS.get(era)?.id;
     QUIZ.iter().find(|q| q.era == id)
 }
+
+// ---------------------------------------------------------------------------
+// Unlucky-streak popups: from Chapter 10 (`pools`) onwards, hitting an active
+// bad-luck streak pops up one of three memorylessness questions (~1 hour mean
+// active play per trigger at x10). Each right first try grants +2% hash rate.
+// ---------------------------------------------------------------------------
+pub struct LuckQuiz {
+    pub id: &'static str,
+    pub title: L,
+    pub q: L,
+    pub options: [L; 3],
+    pub answer: u8,
+    pub explain: L,
+}
+pub const LUCK_QUIZ_BONUS: f64 = 0.02;
+pub const LUCK_SOLO_EXP: f64 = 2.0;
+pub const LUCK_SOLO_CAP: u64 = 50;
+pub const LUCK_POOL_EXP: f64 = 3.0;
+pub const LUCK_BLOCK_PPS: f64 = 4.1;
+pub const LUCK_BLOCK_ANY: f64 = 4.6;
+pub static LUCK_QUIZ: &[LuckQuiz] = &[
+    LuckQuiz {
+        id: "wait2h",
+        title: l!("Dos horas sin bloque", "Two hours without a block"),
+        q: l!("En una situación normal, sin cortes de mineros a escala global, lleva 2 horas sin caer un bloque. Desde ese momento, ¿cuál es el tiempo medio esperado hasta el próximo bloque?", "Under normal conditions, with no global miner shutdown, 2 hours have passed without a block. From that moment on, what is the expected average time until the next block?"),
+        options: [l!("10 minutos: el trabajo anterior no determina el futuro", "10 minutes: past work does not determine the future"), l!("Menos de 10 min: con tanto esfuerzo ya queda menos", "Under 10 min: after so much effort, less time remains"), l!("Más de 10 min: si tarda tanto, tardará mucho más", "Over 10 min: if it took this long, it will take much longer")],
+        answer: 0,
+        explain: l!("Minar no tiene memoria: cada hash es independiente y el trabajo fallido se descarta. Desde cualquier instante, la espera media sigue siendo 10 minutos.", "Mining is memoryless: every hash is independent and failed work does not carry over. From any moment, the expected wait is still 10 minutes."),
+    },
+    LuckQuiz {
+        id: "flapduck",
+        title: l!("La falacia del minero", "The miner's fallacy"),
+        q: l!("Un minero en solitario tiene mala suerte y se le escapan varios bloques seguidos. ¿Han aumentado sus probabilidades de encontrar el próximo bloque?", "A solo miner hits an unlucky streak and misses several blocks in a row. Have their chances of finding the next block increased?"),
+        options: [l!("Sí: tras varios fallos seguidos, por estadística ya toca", "Yes: after several misses in a row, they are due for one"), l!("No: su probabilidad en el próximo bloque sigue igual", "No: their chance on the next block is unchanged"), l!("No, han bajado: la mala racha empeora el siguiente", "No, they dropped: the bad streak hurts the next try")],
+        answer: 1,
+        explain: l!("Creer que una mala racha acerca el siguiente acierto es la falacia del jugador. Cada bloque es un sorteo independiente proporcional a tu parte del hash.", "Believing a bad streak makes the next win more likely is the gambler's fallacy. Every block is an independent draw equal to your share of the hash rate."),
+    },
+    LuckQuiz {
+        id: "fast5",
+        title: l!("Cinco bloques en tres minutos", "Five blocks in three minutes"),
+        q: l!("En una situación normal, acaban de caer 5 bloques seguidos en 3 minutos. Desde ese momento, ¿cuál es el tiempo medio esperado hasta el siguiente bloque?", "Under normal conditions, 5 blocks have just landed in 3 minutes. From that moment on, what is the expected average time until the next block?"),
+        options: [l!("10 minutos: los bloques anteriores no condicionan el siguiente", "10 minutes: earlier blocks do not affect the next one"), l!("Menos de 10 min: la red viene rápida y caerá enseguida", "Under 10 min: the network is fast, so the next comes soon"), l!("Más de 10 min: tras 5 seguidos toca esperar para compensar", "Over 10 min: after 5 so quickly, it must slow to balance")],
+        answer: 0,
+        explain: l!("La red ni se «calienta» ni compensa las rachas rápidas. Mientras no cambie la dificultad, cada bloque nuevo es independiente y la espera media sigue siendo 10 minutos.", "The network neither gets hot nor balances fast streaks. Until difficulty adjusts, every new block is independent and the expected wait stays at 10 minutes."),
+    },
+];
 
 // ---------------------------------------------------------------------------
 // Glossary: unlocked as the campaign introduces each idea.

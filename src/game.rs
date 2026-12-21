@@ -388,12 +388,17 @@ pub struct Save {
     pub best_hash_hex: String,
     /// Own-template mempool strategy (0 standard, 1 max sat/vB, 2 compact/fast).
     pub mempool_policy: u8,
-    /// Consecutive network blocks missed while mining solo, expected wins
-    /// accumulated during that streak, and whether the player was already
-    /// nudged toward the gambler's-fallacy checkpoint question.
+    /// Active-play unlucky-streak counters and randomness quiz popups.
     pub solo_miss_streak: u64,
     pub solo_miss_expected: f64,
     pub solo_streak_asked: bool,
+    pub pool_miss_streak: u64,
+    pub pool_miss_expected: f64,
+    pub active_block_wait: f64,
+    pub luck_done: Vec<String>,
+    pub luck_bonus: Vec<String>,
+    pub luck_queue: Vec<String>,
+    pub luck_reason: String,
     /// Historical network hash-rate drops already announced.
     pub drops_seen: Vec<String>,
 }
@@ -693,6 +698,12 @@ pub struct Game {
     pub ms_at: i64,
     /// A milestone being re-read from the timeline (no reward).
     pub ms_review: Option<usize>,
+    /// Unlucky-streak quiz card: 0 question, 1 result.
+    pub luck_phase: u8,
+    pub luck_choice: Option<u8>,
+    pub luck_at: i64,
+    pub luck_review: Option<usize>,
+    pub active_chunk: f64,
     pub attack: crate::attack::Attack,
     pub dev_taps: (u32, i64),
     /// Upgrade whose background text is unfolded on its card.
@@ -847,6 +858,11 @@ impl Game {
             ms_choice: None,
             ms_at: 0,
             ms_review: None,
+            luck_phase: 0,
+            luck_choice: None,
+            luck_at: 0,
+            luck_review: None,
+            active_chunk: 0.0,
             attack: Default::default(),
             dev_taps: (0, 0),
             info_open: None,
@@ -1234,6 +1250,19 @@ impl Game {
         // A milestone that was already answered is not asked again.
         let done = self.s.ms_done.clone();
         self.s.ms_queue.retain(|id| !done.contains(id));
+        for (old, id) in [("pools#1", "wait2h"), ("pools#2", "flapduck"), ("pools#3", "fast5")] {
+            if self.s.quiz.iter().any(|q| q == old) {
+                if !self.s.luck_done.iter().any(|x| x == id) {
+                    self.s.luck_done.push(id.to_string());
+                }
+                if !self.s.luck_bonus.iter().any(|x| x == id) {
+                    self.s.luck_bonus.push(id.to_string());
+                }
+            }
+        }
+        self.s.quiz.retain(|q| !matches!(q.as_str(), "pools#1" | "pools#2" | "pools#3"));
+        let ldone = self.s.luck_done.clone();
+        self.s.luck_queue.retain(|id| !ldone.contains(id));
         if self.s.chain.iter().any(|b| !b.data.contains('>')) {
             // Blocks from before 2.3 used another header format.
             self.s.chain.clear();
@@ -1357,8 +1386,7 @@ impl Game {
         self.s.era_expected = 0.0;
         self.s.era_pool_fees = 0;
         self.s.era_fee_skip = 0;
-        self.s.solo_miss_streak = 0;
-        self.s.solo_miss_expected = 0.0;
+        self.reset_luck_streaks();
         self.s.diff_hist.clear();
         self.s.interval_hist = vec![0; INTERVAL_EDGES.len() + 1];
         self.quiz_note = None;
@@ -1574,6 +1602,19 @@ impl Game {
         let h = self.core.height().max(self.era().height);
         crate::fees_data::mean_fee_sat(h) / 1e8
     }
+    /// Expected simulated seconds per mainnet block at current difficulty and hash rate.
+    pub fn expected_block_s(&mut self) -> f64 {
+        if self.kind() != Kind::Main {
+            return LAB_TARGET_S;
+        }
+        let total = self.my_rate() + self.others_rate();
+        let diff = self.core.difficulty();
+        if total > 0.0 && diff > 0.0 {
+            diff * sim::TWO_32 / total
+        } else {
+            MAIN_TARGET_S
+        }
+    }
     /// Block-pace multiplier on per-block fees: slower blocks gather more
     /// seconds of incoming transactions (more txs per block when space allows,
     /// or higher sat/vB bidding when full), keeping era fees/second steady.
@@ -1581,13 +1622,7 @@ impl Game {
         if self.kind() != Kind::Main {
             return 1.0;
         }
-        let total = self.my_rate() + self.others_rate();
-        let diff = self.core.difficulty();
-        if total > 0.0 && diff > 0.0 {
-            ((diff * sim::TWO_32 / total) / MAIN_TARGET_S).clamp(0.5, 2.5)
-        } else {
-            1.0
-        }
+        (self.expected_block_s() / MAIN_TARGET_S).clamp(0.5, 2.5)
     }
     /// Mean fees per block right now, from real history scaled by block pace (BTC).
     pub fn fee_btc_now(&mut self) -> f64 {
@@ -2088,15 +2123,9 @@ impl Game {
             return false;
         }
         if choice == q.answer {
-            let had_bonus = self.pools_memory_bonus() > 0.0;
             self.s.quiz.push(Self::quiz_key(era, n));
             self.quiz_note = None;
-            if !had_bonus && self.pools_memory_bonus() > 0.0 {
-                self.apply_params();
-                self.toast(self.t("¡+2 % de hashrate permanente por las 3 respuestas!", "+2% permanent hash rate for all 3 answers!"), now, 1);
-            } else {
-                self.toast(self.t("¡Correcto!", "Correct!"), now, 1);
-            }
+            self.toast(self.t("¡Correcto!", "Correct!"), now, 1);
             self.check_achievements(now);
             true
         } else {
@@ -2164,18 +2193,23 @@ impl Game {
     pub fn watt_mult(&self) -> f64 {
         self.effects().fold(1.0, |m, e| if let Effect::Watts(x) = e { m * x } else { m }) * self.perk_mult(|p| if let crate::perks::Perk::Watts(x) = p { Some(x) } else { None })
     }
+    pub fn reset_luck_streaks(&mut self) {
+        self.s.solo_miss_streak = 0;
+        self.s.solo_miss_expected = 0.0;
+        self.s.pool_miss_streak = 0;
+        self.s.pool_miss_expected = 0.0;
+        self.s.active_block_wait = 0.0;
+    }
+    pub fn luck_bonus_total(&self) -> f64 {
+        LUCK_QUIZ.iter().filter(|q| self.s.luck_bonus.iter().any(|x| x == q.id)).count() as f64 * LUCK_QUIZ_BONUS
+    }
     pub fn pools_memory_bonus(&self) -> f64 {
-        if let Some(era) = era_index("pools") {
-            if (1..=3).all(|n| self.quiz_done_n(era, n)) {
-                return 0.02;
-            }
-        }
-        0.0
+        self.luck_bonus_total()
     }
     pub fn hash_mult(&self) -> f64 {
         let research = self.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
         let perks: f64 = self.perks().filter_map(|p| if let crate::perks::Perk::Hash(x) = p { Some(x) } else { None }).sum();
-        research * (1.0 + self.ms_bonus_total() + self.pools_memory_bonus() + perks)
+        research * (1.0 + self.ms_bonus_total() + self.luck_bonus_total() + perks)
     }
     pub fn hw_watts(&self, i: usize) -> f64 {
         HARDWARE[i].watts * self.watt_mult()
@@ -2337,6 +2371,74 @@ impl Game {
         self.ms_choice = None;
         self.ms_at = now;
         self.check_achievements(now);
+    }
+    /// Unlucky-streak randomness card currently open: (index, is a re-read).
+    pub fn luck_current(&self) -> Option<(usize, bool)> {
+        if let Some(i) = self.luck_review {
+            return Some((i, true));
+        }
+        let id = self.s.luck_queue.first()?;
+        LUCK_QUIZ.iter().position(|q| q.id == id).map(|i| (i, false))
+    }
+    pub fn luck_answer(&mut self, choice: u8, now: i64) -> bool {
+        let Some((i, review)) = self.luck_current() else { return false };
+        if self.luck_phase != 0 {
+            return false;
+        }
+        let q = &LUCK_QUIZ[i];
+        let right = choice == q.answer;
+        self.luck_choice = Some(choice);
+        self.luck_phase = 1;
+        self.luck_at = now;
+        if !review && !self.s.luck_done.iter().any(|x| x == q.id) {
+            self.s.luck_done.push(q.id.to_string());
+            if right {
+                self.s.luck_bonus.push(q.id.to_string());
+                self.apply_params();
+            }
+            self.check_achievements(now);
+            self.save(now);
+        }
+        right
+    }
+    pub fn luck_close(&mut self, now: i64) {
+        if self.luck_review.take().is_none() {
+            if let Some(id) = self.s.luck_queue.first().cloned() {
+                if !self.s.luck_done.contains(&id) {
+                    self.s.luck_done.push(id);
+                }
+                self.s.luck_queue.remove(0);
+            }
+        }
+        self.luck_phase = 0;
+        self.luck_choice = None;
+        self.luck_at = now;
+        self.reset_luck_streaks();
+    }
+    pub fn can_trigger_luck_quiz(&self, quiet: bool) -> bool {
+        if quiet || self.kind() != Kind::Main || !self.s.luck_queue.is_empty() || self.luck_review.is_some() {
+            return false;
+        }
+        let pools_era = era_index("pools").unwrap_or(9);
+        self.s.era >= pools_era && LUCK_QUIZ.iter().any(|q| !self.s.luck_done.iter().any(|x| x == q.id))
+    }
+    pub fn trigger_luck_quiz(&mut self, prefer_id: &str, reason: String, now: i64) -> bool {
+        if !self.can_trigger_luck_quiz(false) {
+            return false;
+        }
+        let pick = LUCK_QUIZ
+            .iter()
+            .find(|q| q.id == prefer_id && !self.s.luck_done.iter().any(|x| x == q.id))
+            .or_else(|| LUCK_QUIZ.iter().find(|q| !self.s.luck_done.iter().any(|x| x == q.id)));
+        let Some(q) = pick else { return false };
+        self.s.luck_queue.push(q.id.to_string());
+        self.s.luck_reason = reason.clone();
+        self.luck_phase = 0;
+        self.luck_choice = None;
+        self.luck_at = now;
+        self.reset_luck_streaks();
+        self.feed_push(reason, now, 3);
+        true
     }
     pub fn lab_rate(&self) -> f64 {
         let mut add = 0.0;
@@ -3034,8 +3136,13 @@ impl Game {
                         }
                     }
                     if main {
+                        if quiet {
+                            self.s.active_block_wait = 0.0;
+                        }
                         self.pool_work(chunk, !quiet);
                     }
+                    let h_before = self.core.height();
+                    self.active_chunk = if quiet { 0.0 } else { chunk };
                     let rate = self.core.param(sim::P_PLAYER_HS);
                     self.core.advance(chunk);
                     if main {
@@ -3044,6 +3151,22 @@ impl Game {
                     }
                     left -= chunk;
                     self.consume_events(now, quiet, &mut sum);
+                    if main && !quiet && self.core.height() == h_before && (self.my_rate() > 0.0 || self.pool_active()) {
+                        self.s.active_block_wait += chunk;
+                        let exp_s = self.expected_block_s();
+                        let mult = if self.pool().is_some_and(|p| !p.lumpy()) { LUCK_BLOCK_PPS } else { LUCK_BLOCK_ANY };
+                        if exp_s > 0.0 && self.s.active_block_wait >= mult * exp_s && self.can_trigger_luck_quiz(false) {
+                            let waited = self.s.active_block_wait;
+                            let pct = waited / exp_s * 100.0;
+                            let en = self.en();
+                            let reason = if en {
+                                format!("This block has gone {} without landing (~{pct:.0}% of the expected interval).", fmt_duration(waited, true))
+                            } else {
+                                format!("Este bloque lleva {} sin caer (~{pct:.0} % del intervalo esperado).", fmt_duration(waited, false))
+                            };
+                            self.trigger_luck_quiz("wait2h", reason, now);
+                        }
+                    }
                     if main {
                         self.fire_faults(now, quiet, Some(&mut sum));
                     }
@@ -3358,7 +3481,7 @@ impl Game {
         for (i, ev) in events.into_iter().enumerate() {
             if ev.kind == sim::EV_BLOCK_ME { accepted_heights.push(ev.height); }
             let animate = !quiet && i + 8 >= n;
-            self.on_event(ev, now, animate, sum);
+            self.on_event(ev, now, quiet, animate, sum);
         }
         if self.kind() == Kind::Main {
             self.sats_found(d_own, !self.pool_active(), &accepted_heights, now);
@@ -3369,7 +3492,7 @@ impl Game {
             self.s.best_share = share;
         }
     }
-    fn on_event(&mut self, ev: Event, now: i64, animate: bool, sum: &mut Away) {
+    fn on_event(&mut self, ev: Event, now: i64, quiet: bool, animate: bool, sum: &mut Away) {
         let en = self.en();
         match ev.kind {
             sim::EV_FOUND_ME => {
@@ -3427,24 +3550,67 @@ impl Game {
                 }
                 // In a pool, what a block pays you is your part of it.
                 let pooled = if self.kind() == Kind::Main && self.pool_active() { Some(self.pool_block(who, ev.height, now)) } else { None };
-                if self.kind() == Kind::Main && !self.pool_active() {
-                    if who == 1 {
-                        self.s.solo_miss_streak = 0;
-                        self.s.solo_miss_expected = 0.0;
-                    } else if who == 0 && self.my_rate() > 0.0 {
-                        self.s.solo_miss_streak += 1;
-                        self.s.solo_miss_expected += self.share();
-                        let pools_era = era_index("pools").unwrap_or(9);
-                        if !self.s.solo_streak_asked && self.s.era >= pools_era && self.s.solo_miss_streak >= 6 && self.s.solo_miss_expected >= 2.0 && !self.quiz_done_n(pools_era, 2) {
-                            self.s.solo_streak_asked = true;
-                            let msg = if self.en() {
-                                format!("Unlucky solo streak ({} blocks missed in a row). Better odds on the next one? More → Goals", self.s.solo_miss_streak)
+                if self.kind() == Kind::Main && !quiet {
+                    if who != 2 {
+                        let waited = (self.s.active_block_wait + self.active_chunk).min(rec.interval);
+                        self.s.active_block_wait = 0.0;
+                        let exp_s = self.expected_block_s();
+                        let mult = if self.pool().is_some_and(|p| !p.lumpy()) { LUCK_BLOCK_PPS } else { LUCK_BLOCK_ANY };
+                        if (self.my_rate() > 0.0 || self.pool_active()) && exp_s > 0.0 && waited >= mult * exp_s && self.can_trigger_luck_quiz(false) {
+                            let pct = waited / exp_s * 100.0;
+                            let reason = if en {
+                                format!("This block just took {} (~{pct:.0}% of the expected interval).", fmt_duration(waited, true))
                             } else {
-                                format!("Mala racha en solitario ({} bloques sin ninguno). ¿Suben tus opciones en el próximo? Más → Objetivos", self.s.solo_miss_streak)
+                                format!("Este bloque acaba de tardar {} (~{pct:.0} % del intervalo esperado).", fmt_duration(waited, false))
                             };
-                            self.feed_push(msg.clone(), now, 3);
-                            if animate {
-                                self.toast(msg, now, 3);
+                            self.trigger_luck_quiz("wait2h", reason, now);
+                        }
+                    }
+                    if !self.pool_active() {
+                        if who == 1 {
+                            self.s.solo_miss_streak = 0;
+                            self.s.solo_miss_expected = 0.0;
+                        } else if who == 0 && self.my_rate() > 0.0 {
+                            self.s.solo_miss_streak += 1;
+                            self.s.solo_miss_expected += self.share();
+                            if self.can_trigger_luck_quiz(false) && (self.s.solo_miss_expected >= LUCK_SOLO_EXP || self.s.solo_miss_streak >= LUCK_SOLO_CAP) {
+                                let blks = self.s.solo_miss_streak;
+                                let exp_pct = self.s.solo_miss_expected * 100.0;
+                                let reason = if self.s.solo_miss_expected >= 0.5 {
+                                    if en {
+                                        format!("Unlucky solo streak: {blks} blocks in a row without a find (~{exp_pct:.0}% of your average wait).")
+                                    } else {
+                                        format!("Mala racha en solitario: {blks} bloques seguidos sin encontrar ninguno (~{exp_pct:.0} % de tu espera media).")
+                                    }
+                                } else if en {
+                                    format!("Unlucky solo streak: {blks} network blocks in a row have passed without a find of yours.")
+                                } else {
+                                    format!("Mala racha en solitario: han pasado {blks} bloques seguidos de la red sin ninguno tuyo.")
+                                };
+                                self.trigger_luck_quiz("flapduck", reason, now);
+                            }
+                        }
+                    } else if let Some(p) = self.pool().filter(|p| p.lumpy()) {
+                        let split = p.scheme == Scheme::Tides && (SPLIT_BLOCK..SPLIT_BLOCK + SPLIT_BLOCKS).contains(&ev.height);
+                        if !split && self.gear_rate() > 0.0 && who != 2 {
+                            if pooled.is_some_and(|(_, pb)| pb) {
+                                self.s.pool_miss_streak = 0;
+                                self.s.pool_miss_expected = 0.0;
+                            } else {
+                                let share = self.gear_share();
+                                let p_eff = share + (1.0 - share) * p.share * (1.0 - self.pool_stale());
+                                self.s.pool_miss_streak += 1;
+                                self.s.pool_miss_expected += p_eff;
+                                if self.can_trigger_luck_quiz(false) && self.s.pool_miss_expected >= LUCK_POOL_EXP {
+                                    let blks = self.s.pool_miss_streak;
+                                    let exp_pct = self.s.pool_miss_expected * 100.0;
+                                    let reason = if en {
+                                        format!("Unlucky pool streak: {blks} network blocks in a row without a pool find (~{exp_pct:.0}% of its average wait).")
+                                    } else {
+                                        format!("Mala racha del pool: {blks} bloques seguidos sin premio para tu pool (~{exp_pct:.0} % de su espera media).")
+                                    };
+                                    self.trigger_luck_quiz("flapduck", reason, now);
+                                }
                             }
                         }
                     }

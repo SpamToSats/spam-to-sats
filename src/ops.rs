@@ -524,6 +524,7 @@ impl Game {
         if self.s.pool_on {
             self.pps_settle();
             self.s.pool_on = false;
+            self.reset_luck_streaks();
             // Back to your own node: it starts up fresh.
             self.s.node_down = false;
             self.s.node_back_at = 0;
@@ -580,6 +581,7 @@ impl Game {
                 // No big pool pays that way any more.
                 self.s.pool_on = false;
                 self.s.pool_node = 0;
+                self.reset_luck_streaks();
                 let msg = self.t("Ningún pool grande paga ya como el tuyo: vuelves a minar en solitario hasta que elijas otro.", "No big pool pays the way yours did any more: you are back to solo mining until you pick another.");
                 self.feed_push(msg, now, 2);
             }
@@ -594,8 +596,7 @@ impl Game {
         self.s.pool_on = true;
         self.s.pool = POOLS[i].id.to_string();
         self.s.era_pool_joined = true;
-        self.s.solo_miss_streak = 0;
-        self.s.solo_miss_expected = 0.0;
+        self.reset_luck_streaks();
         if !self.node_needed() {
             // No node of your own in a pool: nothing of it can be down.
             self.s.node_down = false;

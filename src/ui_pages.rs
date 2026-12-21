@@ -851,14 +851,12 @@ pub fn goals(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
             }
             let hint = if wrong.is_some() {
                 if en { "Not quite. Think about it and try another answer." } else { "No exactamente. Piénsalo y prueba otra respuesta." }
-            } else if g.era().id == "pools" && (1..=3).contains(&qn) {
-                if en { "Answer all 3 randomness questions: +2% permanent hash rate." } else { "Acierta las 3 preguntas de azar: +2 % de hashrate permanente." }
             } else if en {
                 "No prize: just checking you got the idea."
             } else {
                 "Sin premio: solo para comprobar que la idea queda clara."
             };
-            s.text_w(X + 14.0, yy + 10.0, 10.5, 0, if wrong.is_some() { RED } else if g.era().id == "pools" && (1..=3).contains(&qn) { AMBER } else { DIM }, hint, WW - 28.0);
+            s.text_w(X + 14.0, yy + 10.0, 10.5, 0, if wrong.is_some() { RED } else { DIM }, hint, WW - 28.0);
         }
         y += ch + 8.0;
     }
@@ -1317,6 +1315,15 @@ pub fn quizzes(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
             let right = g.s.ms_bonus.iter().any(|x| x == m.id);
             let tag = format!("{} · {}", m.date.get(en), m.title.get(en));
             entry(s, &mut y, &tag, m.q.get(en), Some((m.options[m.answer as usize].get(en), m.explain.get(en))), right);
+        }
+    }
+    let luck_seen: Vec<&LuckQuiz> = LUCK_QUIZ.iter().filter(|q| g.s.luck_done.iter().any(|x| x == q.id)).collect();
+    if !luck_seen.is_empty() {
+        y = section(s, y, if en { "UNLUCKY-STREAK QUESTIONS" } else { "PREGUNTAS DE MALA RACHA" });
+        for q in luck_seen {
+            let right = g.s.luck_bonus.iter().any(|x| x == q.id);
+            let tag = format!("{} · {}", if en { "Randomness" } else { "Azar sin memoria" }, q.title.get(en));
+            entry(s, &mut y, &tag, q.q.get(en), Some((q.options[q.answer as usize].get(en), q.explain.get(en))), right);
         }
     }
     y + 10.0

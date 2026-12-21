@@ -178,6 +178,10 @@ pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Ve
         modal.hits.clear();
         crate::ui_ms::modal(g, &mut modal, mh, now);
     }
+    if g.away.is_none() && g.era_card_seen && g.page != Page::Cinema && !exploit_shown(g) && g.ms_current().is_none() && g.halving_card.is_none() && g.luck_current().is_some() {
+        modal.hits.clear();
+        crate::ui_ms::luck_modal(g, &mut modal, mh, now);
+    }
     if block_shown(g, now) && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() {
         if g.block_viewed_at != 0 {
             // Counted once, when the card really opens.
@@ -946,6 +950,10 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             g.ms_close(now);
             "click".into()
         }
+        "luck:close" => {
+            g.luck_close(now);
+            "click".into()
+        }
         "stats" => nav_to(g, Page::Stats),
         "attacklab" => nav_to(g, Page::Attack),
         "library" => nav_to(g, Page::Library),
@@ -1211,6 +1219,17 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
                 ok(g.replay_answer(c, now), "reward")
             } else if let Some(c) = id.strip_prefix("ms:a:").and_then(|v| v.parse::<u8>().ok()) {
                 ok(g.ms_answer(c, now), "reward")
+            } else if let Some(c) = id.strip_prefix("luck:a:").and_then(|v| v.parse::<u8>().ok()) {
+                ok(g.luck_answer(c, now), "reward")
+            } else if let Some(i) = id.strip_prefix("luckview:").and_then(|v| v.parse::<usize>().ok()) {
+                if i < LUCK_QUIZ.len() {
+                    g.luck_review = Some(i);
+                    g.luck_phase = 0;
+                    g.luck_choice = None;
+                    g.luck_at = now;
+                    g.page = Page::Mine;
+                }
+                "click".into()
             } else if let Some(i) = id.strip_prefix("msview:").and_then(|v| v.parse::<usize>().ok()) {
                 if i < MILESTONES.len() {
                     g.ms_review = Some(i);

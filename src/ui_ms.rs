@@ -541,3 +541,121 @@ fn scene(s: &mut Scene, kind: MsScene, x: f32, y: f32, w: f32, h: f32, ms: i64, 
         }
     }
 }
+
+pub fn luck_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
+    let Some((idx, review)) = g.luck_current() else { return };
+    let q = &LUCK_QUIZ[idx];
+    let en = g.en();
+    let ms = (now - g.luck_at).max(0);
+    s.rect(0.0, 0.0, W, h, 0.0, "#F0050709");
+    let x = 14.0;
+    let w = W - 28.0;
+    let y = 46.0;
+    let ph = h - 92.0;
+    s.rect(x, y, w, ph, 12.0, "#0D1522");
+    s.stroke_rect(x + 0.5, y + 0.5, w - 1.0, ph - 1.0, 12.0, 1.5, AMBER);
+    let seen_n = g.s.luck_done.len().min(LUCK_QUIZ.len());
+    let num = if review { idx + 1 } else if g.luck_phase == 0 { (seen_n + 1).min(LUCK_QUIZ.len()) } else { seen_n.max(1) };
+    s.text(
+        x + 16.0,
+        y + 24.0,
+        9.5,
+        2,
+        AMBER,
+        &format!(
+            "{} · {num}/{}",
+            if en { "UNLUCKY STREAK · RANDOMNESS" } else { "MALA RACHA · AZAR SIN MEMORIA" },
+            LUCK_QUIZ.len()
+        ),
+    );
+    s.text_w(x + 16.0, y + 50.0, 20.0, 1, TEXT, q.title.get(en), w - 32.0);
+    let by = y + ph - 62.0;
+    if g.luck_phase == 0 {
+        let mut yy = y + 64.0;
+        if !g.s.luck_reason.is_empty() && !review {
+            s.rect(x + 16.0, yy, w - 32.0, 52.0, 8.0, "#0A111C");
+            s.stroke_rect(x + 16.5, yy + 0.5, w - 33.0, 51.0, 8.0, 1.0, "#2E3C54");
+            s.para(x + 26.0, yy + 18.0, 11.5, 16.0, 44, 2, SOFT, &g.s.luck_reason);
+            yy += 64.0;
+        } else {
+            yy += 12.0;
+        }
+        s.text(
+            x + 16.0,
+            yy + 6.0,
+            9.5,
+            2,
+            AMBER,
+            &if review {
+                (if en { "REVIEW" } else { "REPASO" }).to_string()
+            } else if en {
+                format!("ONE TRY · +{:.0}% PERMANENT HASH RATE IF RIGHT", LUCK_QUIZ_BONUS * 100.0)
+            } else {
+                format!("UN SOLO INTENTO · +{:.0} % DE POTENCIA PERMANENTE SI ACIERTAS", LUCK_QUIZ_BONUS * 100.0)
+            },
+        );
+        yy = s.para(x + 16.0, yy + 26.0, 14.5, 20.0, 42, 6, TEXT, q.q.get(en)) + 12.0;
+        for (i, o) in q.options.iter().enumerate() {
+            let lines = wrap(o.get(en), 40);
+            let bh = if lines.len() > 2 { 70.0 } else if lines.len() > 1 { 58.0 } else { 46.0 };
+            s.rect(x + 16.0, yy, w - 32.0, bh, 8.0, PANEL2);
+            s.stroke_rect(x + 16.5, yy + 0.5, w - 33.0, bh - 1.0, 8.0, 1.0, "#32466A");
+            s.rect(x + 26.0, yy + bh / 2.0 - 11.0, 22.0, 22.0, 5.0, AMBER_D);
+            s.text(x + 37.0, yy + bh / 2.0 + 5.0, 13.0, 8, AMBER, ["A", "B", "C"][i]);
+            let take_n = lines.len().min(3);
+            for (k, l) in lines.iter().take(3).enumerate() {
+                let ly = yy + bh / 2.0 + 5.0 + (k as f32 - (take_n as f32 - 1.0) / 2.0) * 16.0;
+                s.text_w(x + 58.0, ly, 13.0, 1, TEXT, l, w - 84.0);
+            }
+            s.hit_named(x + 16.0, yy, w - 32.0, bh, &format!("luck:a:{i}"), &format!("{}. {}", ["A", "B", "C"][i], o.get(en)));
+            yy += bh + 10.0;
+        }
+        if review {
+            s.button(x + 16.0, by, w - 32.0, 44.0, if en { "Close" } else { "Cerrar" }, "luck:close", Btn::Plain);
+        }
+    } else {
+        let right = g.luck_choice == Some(q.answer);
+        let k = if g.p.reduced { 1.0 } else { ease_out_back((ms as f32 / 350.0).min(1.0)) };
+        let cy = y + 146.0;
+        let col = if right { GREEN } else { RED };
+        s.push(W / 2.0, cy, 0.0, k.max(0.01));
+        s.dot(0.0, 0.0, 44.0, &alpha(col, 0.15));
+        s.ring(0.0, 0.0, 44.0, 3.0, col);
+        s.icon(if right { Icon::Check } else { Icon::Cross }, 0.0, 0.0, 44.0, col);
+        s.pop();
+        if right && !g.p.reduced {
+            for i in 0..18u32 {
+                let a = i as f32 / 18.0 * std::f32::consts::TAU;
+                let d = 50.0 + ease_out((ms as f32 / 900.0).min(1.0)) * 70.0;
+                s.dot(W / 2.0 + a.cos() * d, cy + a.sin() * d, 3.0, &alpha(GREEN, (1.0 - ms as f32 / 900.0).max(0.0)));
+            }
+        }
+        let head = if right { if en { "Correct!" } else { "¡Correcto!" } } else if en { "Not this time" } else { "Esta vez no" };
+        s.text(W / 2.0, cy + 84.0, 22.0, 3, col, head);
+        let mut yy = cy + 112.0;
+        if right && !review {
+            s.rect(x + 40.0, yy, w - 80.0, 50.0, 8.0, GREEN_D);
+            s.stroke_rect(x + 40.5, yy + 0.5, w - 81.0, 49.0, 8.0, 1.0, GREEN);
+            s.text(W / 2.0, yy + 22.0, 26.0, 9, GREEN, &format!("+{:.0} % HASH", LUCK_QUIZ_BONUS * 100.0));
+            s.text_w(
+                W / 2.0,
+                yy + 40.0,
+                9.5,
+                4,
+                SOFT,
+                &format!(
+                    "{} · {} +{:.0} %",
+                    if en { "permanent" } else { "permanente" },
+                    if en { "total from randomness" } else { "total por azar" },
+                    g.luck_bonus_total() * 100.0
+                ),
+                w - 96.0,
+            );
+            yy += 66.0;
+        }
+        s.text(x + 16.0, yy + 6.0, 9.5, 2, CYAN, if en { "THE ANSWER" } else { "LA RESPUESTA" });
+        yy = s.para(x + 16.0, yy + 26.0, 13.5, 19.0, 44, 3, TEXT, q.options[q.answer as usize].get(en)) + 6.0;
+        s.para(x + 16.0, yy, 12.0, 17.0, 50, 5, SOFT, q.explain.get(en));
+        s.button(x + 16.0, by, w - 32.0, 46.0, if en { "Back to mining" } else { "Seguir minando" }, "luck:close", if right { Btn::Go } else { Btn::Plain });
+    }
+}
