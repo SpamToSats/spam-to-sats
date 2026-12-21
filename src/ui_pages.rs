@@ -849,7 +849,16 @@ pub fn goals(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
                 s.button(X + 14.0, yy, WW - 28.0, 38.0, o.get(en), &format!("quiz:{qn}:{i}"), if wrong == Some(i as u8) { Btn::Danger } else { Btn::Plain });
                 yy += 44.0;
             }
-            s.text_w(X + 14.0, yy + 10.0, 10.5, 0, if wrong.is_some() { RED } else { DIM }, if wrong.is_some() { if en { "Not quite. Think about it and try another answer." } else { "No exactamente. Piénsalo y prueba otra respuesta." } } else if en { "No prize: just checking you got the idea." } else { "Sin premio: solo para comprobar que la idea queda clara." }, WW - 28.0);
+            let hint = if wrong.is_some() {
+                if en { "Not quite. Think about it and try another answer." } else { "No exactamente. Piénsalo y prueba otra respuesta." }
+            } else if g.era().id == "pools" && (1..=3).contains(&qn) {
+                if en { "Answer all 3 randomness questions: +2% permanent hash rate." } else { "Acierta las 3 preguntas de azar: +2 % de hashrate permanente." }
+            } else if en {
+                "No prize: just checking you got the idea."
+            } else {
+                "Sin premio: solo para comprobar que la idea queda clara."
+            };
+            s.text_w(X + 14.0, yy + 10.0, 10.5, 0, if wrong.is_some() { RED } else if g.era().id == "pools" && (1..=3).contains(&qn) { AMBER } else { DIM }, hint, WW - 28.0);
         }
         y += ch + 8.0;
     }

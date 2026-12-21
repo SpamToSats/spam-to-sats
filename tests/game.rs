@@ -4235,6 +4235,19 @@ fn pools_memorylessness_and_flapduck_quizzes() {
     assert!(g.join_pool(0, now));
     assert_eq!(g.s.solo_miss_streak, 0);
     assert_eq!(g.s.solo_miss_expected, 0.0);
+
+    // Answering all 3 memorylessness questions grants a permanent +2% hash-rate bonus.
+    g.check_achievements(now);
+    let base_mult = g.hash_mult();
+    assert_eq!(g.pools_memory_bonus(), 0.0);
+    assert!(g.answer_quiz_n(1, qs[1].answer, now));
+    assert_eq!(g.pools_memory_bonus(), 0.0);
+    assert!(g.answer_quiz_n(2, qs[2].answer, now));
+    assert_eq!(g.pools_memory_bonus(), 0.0);
+    assert!(g.answer_quiz_n(3, qs[3].answer, now));
+    assert!((g.pools_memory_bonus() - 0.02).abs() < 1e-12);
+    let research = g.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
+    assert!((g.hash_mult() - base_mult - 0.02 * research).abs() < 1e-9, "before={base_mult} after={} research={research}", g.hash_mult());
 }
 
 #[test]

@@ -2069,9 +2069,15 @@ impl Game {
             return false;
         }
         if choice == q.answer {
+            let had_bonus = self.pools_memory_bonus() > 0.0;
             self.s.quiz.push(Self::quiz_key(era, n));
             self.quiz_note = None;
-            self.toast(self.t("¡Correcto!", "Correct!"), now, 1);
+            if !had_bonus && self.pools_memory_bonus() > 0.0 {
+                self.apply_params();
+                self.toast(self.t("¡+2 % de hashrate permanente por las 3 respuestas!", "+2% permanent hash rate for all 3 answers!"), now, 1);
+            } else {
+                self.toast(self.t("¡Correcto!", "Correct!"), now, 1);
+            }
             self.check_achievements(now);
             true
         } else {
@@ -2139,10 +2145,18 @@ impl Game {
     pub fn watt_mult(&self) -> f64 {
         self.effects().fold(1.0, |m, e| if let Effect::Watts(x) = e { m * x } else { m }) * self.perk_mult(|p| if let crate::perks::Perk::Watts(x) = p { Some(x) } else { None })
     }
+    pub fn pools_memory_bonus(&self) -> f64 {
+        if let Some(era) = era_index("pools") {
+            if (1..=3).all(|n| self.quiz_done_n(era, n)) {
+                return 0.02;
+            }
+        }
+        0.0
+    }
     pub fn hash_mult(&self) -> f64 {
         let research = self.effects().fold(1.0, |m, e| if let Effect::HashMult(x) = e { m * x } else { m });
         let perks: f64 = self.perks().filter_map(|p| if let crate::perks::Perk::Hash(x) = p { Some(x) } else { None }).sum();
-        research * (1.0 + self.ms_bonus_total() + perks)
+        research * (1.0 + self.ms_bonus_total() + self.pools_memory_bonus() + perks)
     }
     pub fn hw_watts(&self, i: usize) -> f64 {
         HARDWARE[i].watts * self.watt_mult()
