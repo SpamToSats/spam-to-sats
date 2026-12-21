@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] - 2026-12-21
+## [1.0.14] - 2026-12-22
 
 ### Added
 - **Memorylessness & gambler's fallacy quizzes (`pools` chapter)**: Added 3 bilingual (ES/EN) checkpoint questions covering the 2-hour block wait, a solo miner's unlucky streak (suggested by Bitcointalk user `flapduck`), and 5 consecutive blocks in 3 minutes, plus an in-game solo unlucky-streak reminder pointing players to the chapter quiz under **More → Goals**.
