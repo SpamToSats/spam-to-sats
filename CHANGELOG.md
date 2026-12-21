@@ -4,10 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.15] - 2026-12-22
+
+### Added
+- **+2% permanent hash-rate bonus**: Answering all 3 memorylessness/randomness questions in the `pools` chapter now grants a permanent **+2% hash-rate bonus**, with updated UI text in **More → Goals** and a toast notification upon completion.
+
 ## [1.0.14] - 2026-12-22
 
 ### Added
-- **Memorylessness & gambler's fallacy quizzes (`pools` chapter)**: Added 3 bilingual (ES/EN) checkpoint questions covering the 2-hour block wait, a solo miner's unlucky streak (suggested by Bitcointalk user `flapduck`), and 5 consecutive blocks in 3 minutes, plus an in-game solo unlucky-streak reminder pointing players to the chapter quiz under **More → Goals**. Answering all 3 grants a permanent **+2% hash-rate bonus**.
+- **Memorylessness & gambler's fallacy quizzes (`pools` chapter)**: Added 3 bilingual (ES/EN) checkpoint questions covering the 2-hour block wait, a solo miner's unlucky streak (suggested by Bitcointalk user `flapduck`), and 5 consecutive blocks in 3 minutes, plus an in-game solo unlucky-streak reminder pointing players to the chapter quiz under **More → Goals**.
 - **Historical post-retarget hashrate drops & live retarget ETA**: Added 6 historical miner-shutoff events at real retarget boundaries (`crash2011` in Era 11, `covid2020` and `sichuan2020` in Era 17, `china1` and `china2` in Era 18, and `storm2026` in Era 20; inspired by Bitcointalk user `BattleDog`) with gradual post-retarget recovery. Blocks slow down and the estimated time to the next difficulty adjustment stretches live in the Mine monitor and wide overview.
 - **New real-block milestone popups**: Added `capitulation2011` (block `#151,200`, Oct 31, 2011, `−18.03%`) and `chinaban` (block `#689,472`, Jul 3, 2021, `−27.94%`) with verified `mempool.space` links, reviewable anytime under **More → Timeline** and **More → Questions**.
 
