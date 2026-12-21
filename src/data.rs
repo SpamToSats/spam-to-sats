@@ -1303,6 +1303,15 @@ pub static QUIZ: &[QuizDef] = &[
     QuizDef { era: "pools", q: l!("¿Qué cambias al pasar de minar en solitario a un pool?", "What do you trade when you move from solo mining to a pool?"),
         options: [l!("Nada: es lo mismo con otro nombre", "Nothing: it is the same under another name"), l!("Ingresos más regulares y sin mantener un nodo, a cambio de una comisión y de confiar en el pool", "Steadier income and no node to maintain, for a fee and for trusting the pool"), l!("Más bitcoin en total, porque el pool mina más rápido", "More bitcoin overall, because the pool mines faster")],
         answer: 1, explain: l!("De media se gana casi lo mismo. El pool decide qué entra en los bloques y cuándo cobras.", "On average you earn about the same. The pool decides what goes into blocks and when you are paid.") },
+    QuizDef { era: "pools", q: l!("En una situación normal, sin cortes de mineros a escala global, lleva 2 horas sin caer un bloque. Desde ese momento, ¿cuál es el tiempo medio esperado hasta el próximo bloque?", "Under normal conditions, with no global miner shutdown, 2 hours have passed without a block. From that moment on, what is the expected average time until the next block?"),
+        options: [l!("10 minutos: el trabajo anterior no determina el futuro", "10 minutes: past work does not determine the future"), l!("Menos de 10 min: con tanto esfuerzo ya queda menos", "Under 10 min: after so much effort, less time remains"), l!("Más de 10 min: si tarda tanto, tardará mucho más", "Over 10 min: if it took this long, it will take much longer")],
+        answer: 0, explain: l!("Minar no tiene memoria: cada hash es independiente y el trabajo fallido se descarta. Desde cualquier instante, la espera media sigue siendo 10 minutos.", "Mining is memoryless: every hash is independent and failed work does not carry over. From any moment, the expected wait is still 10 minutes.") },
+    QuizDef { era: "pools", q: l!("Minas en solitario, tienes mala suerte y se te escapan varios bloques seguidos. ¿Han aumentado tus probabilidades de encontrar el próximo bloque?", "You are mining solo, hit an unlucky streak, and miss several blocks in a row. Have your chances of finding the next block increased?"),
+        options: [l!("Sí: tras varios fallos seguidos, por estadística ya toca", "Yes: after several misses in a row, you are due for one"), l!("No: tu probabilidad en el próximo bloque sigue igual", "No: your chance on the next block is unchanged"), l!("No, han bajado: la mala racha empeora el siguiente", "No, they dropped: the bad streak hurts the next try")],
+        answer: 1, explain: l!("Creer que una mala racha acerca el siguiente acierto es la falacia del jugador. Cada bloque es un sorteo independiente proporcional a tu parte del hash.", "Believing a bad streak makes the next win more likely is the gambler's fallacy. Every block is an independent draw equal to your share of the hash rate.") },
+    QuizDef { era: "pools", q: l!("En una situación normal, acaban de caer 5 bloques seguidos en 3 minutos. Desde ese momento, ¿cuál es el tiempo medio esperado hasta el siguiente bloque?", "Under normal conditions, 5 blocks have just landed in 3 minutes. From that moment on, what is the expected average time until the next block?"),
+        options: [l!("10 minutos: los bloques anteriores no condicionan el siguiente", "10 minutes: earlier blocks do not affect the next one"), l!("Menos de 10 min: la red viene rápida y caerá enseguida", "Under 10 min: the network is fast, so the next comes soon"), l!("Más de 10 min: tras 5 seguidos toca esperar para compensar", "Over 10 min: after 5 so quickly, it must slow to balance")],
+        answer: 0, explain: l!("La red ni se «calienta» ni compensa las rachas rápidas. Mientras no cambie la dificultad, cada bloque nuevo es independiente y la espera media sigue siendo 10 minutos.", "The network neither gets hot nor balances fast streaks. Until difficulty adjusts, every new block is independent and the expected wait stays at 10 minutes.") },
     QuizDef { era: "handover", q: l!("Satoshi deja el proyecto en 2011. ¿Quién decide desde entonces las reglas de Bitcoin?", "Satoshi leaves the project in 2011. Who decides Bitcoin's rules from then on?"),
         options: [l!("Gavin Andresen, su sucesor", "Gavin Andresen, his successor"), l!("Cada nodo, que solo acepta lo que cumple sus reglas", "Each node, which only accepts what follows its rules"), l!("El pool con más hash rate", "The pool with the most hash rate")],
         answer: 1, explain: l!("Quien publica el programa propone; quien lo ejecuta decide. Un bloque que rompa las reglas lo rechazan los nodos, venga de quien venga.", "Whoever publishes the program proposes; whoever runs it decides. A block that breaks the rules is rejected by the nodes, whoever it comes from.") },
@@ -1659,6 +1668,22 @@ pub static MILESTONES: &[Milestone] = &[
         options: [l!("Los que bloquearon sus monedas", "Those who locked their coins"), l!("Los mineros, con las comisiones", "The miners, through the fees"), l!("Nadie", "Nobody")],
         answer: 1, explain: l!("Quien bloqueó pagó comisión por entrar y recibió puntos. La comisión, en cambio, fue ingreso directo del minero de cada bloque.", "Whoever locked coins paid a fee to get in and received points. The fee, on the other hand, was direct income for the miner of each block."),
         txs: 4404, size: 1_230_346, fees: 951_511_959, miner: "AntPool", curio: true },
+    Milestone { id: "capitulation2011", height: 151_200, date: l!("31 oct 2011", "Oct 31, 2011"), scene: MsScene::Figure("−18,03 %", "DIFFICULTY"),
+        title: l!("La gran caída de 2011", "The great drop of 2011"),
+        text: l!("Tras desplomarse el precio de 32 a 2 dólares, muchos mineros dejaron de creer en Bitcoin y apagaron sus equipos. Los bloques tardaron más y el tiempo hasta el reajuste se estiró hasta que, en este bloque, la dificultad bajó un 18,03 %. Lejos de desmotivarte, ves una oportunidad: con menos competencia, tus máquinas ganan más cuota.",
+                 "After the price crashed from 32 to 2 dollars, many miners stopped believing in Bitcoin and shut off their rigs. Blocks slowed down and the time to the next retarget stretched out until, at this block, difficulty dropped 18.03%. Far from losing heart, you see an opportunity: with less competition, your machines win a bigger share."),
+        q: l!("Cuando muchos mineros apagan sus equipos tras un reajuste, ¿qué ocurre con quienes siguen minando?", "When many miners shut off their rigs after a retarget, what happens for those who keep mining?"),
+        options: [l!("La red se detiene hasta que vuelvan", "The network stops until they return"), l!("Los bloques se frenan hasta que la dificultad baja y cobran mayor parte", "Blocks slow down until difficulty drops and they earn a bigger share"), l!("El subsidio sube para compensarlos", "The subsidy rises to compensate them")],
+        answer: 1, explain: l!("Primero los bloques tardan más y el reajuste se alarga; luego la regla baja la dificultad automáticamente y quien aguantó encendido obtiene una parte mayor.", "First blocks take longer and the retarget stretches out; then the rule lowers difficulty automatically and whoever stayed online wins a larger share."),
+        txs: 38, size: 12_480, fees: 1_150_000, miner: "?", curio: false },
+    Milestone { id: "chinaban", height: 689_472, date: l!("3 jul 2021", "Jul 3, 2021"), scene: MsScene::Figure("−27,94 %", "DIFFICULTY"),
+        title: l!("La mayor caída de dificultad: −27,94 %", "The biggest difficulty drop: −27.94%"),
+        text: l!("China prohíbe la minería y cerca de la mitad del hash mundial se apaga en semanas. Esta ventana de 2.016 bloques tardó más de 19 días en vez de 14 y, en este bloque, la dificultad cayó un 27,94 %: el mayor descenso de la historia de Bitcoin. Quienes aguantaron encendidos vieron saltar su parte de la red al instante.",
+                 "China bans mining and roughly half the world's hash rate goes dark in weeks. This 2,016-block window took over 19 days instead of 14 and, at this block, difficulty fell 27.94%: the steepest drop in Bitcoin's history. Miners who stayed online saw their share of the network jump at once."),
+        q: l!("Si se apaga casi la mitad del hash tras un reajuste, ¿qué pasa con la ventana de 2.016 bloques?", "If nearly half the hash rate shuts off after a retarget, what happens to the 2,016-block window?"),
+        options: [l!("Se acorta a la mitad", "It is cut in half"), l!("Se estira mucho más de dos semanas hasta completar los 2.016 bloques", "It stretches well past two weeks until all 2,016 blocks are mined"), l!("Reajusta al día 14 aunque falten bloques", "It retargets on day 14 even with blocks left")],
+        answer: 1, explain: l!("El reajuste cuenta bloques (2.016), no días. Con menos potencia, cada bloque tarda más y completar la ventana lleva mucho más de dos semanas.", "Retargeting counts blocks (2,016), not days. With less hash power, each block takes longer and finishing the window takes well over two weeks."),
+        txs: 2309, size: 1_441_807, fees: 33_657_646, miner: "AntPool", curio: false },
     Milestone { id: "storm", height: 935_424, date: l!("7 feb 2026", "Feb 7, 2026"), scene: MsScene::Figure("−11,16 %", "DIFFICULTY"),
         title: l!("La dificultad también baja", "Difficulty goes down too"),
         text: l!("En este bloque la dificultad baja un 11,16 %, la mayor caída desde 2021. Se habían apagado muchas máquinas (según se publicó, por una ola de frío en Estados Unidos) y los bloques tardaban más de diez minutos. El ajuste lo corrige solo. Doce días después sube un 14,73 %. El récord del bloque 921.312 no se ha vuelto a alcanzar en todo 2026: con el ingreso por máquina en mínimos, las menos eficientes se apagan.",
@@ -1838,6 +1863,65 @@ pub fn pool_merged_label(name: &str, en: bool) -> String {
 pub const BAG_HALF_LIFE_DAYS: f64 = 3.0;
 
 // ---------------------------------------------------------------------------
+// Historical network hash-rate drops: miners switch off rigs after a retarget,
+// slowing blocks and stretching the estimated time to the next adjustment until
+// difficulty retargets downward.
+// ---------------------------------------------------------------------------
+pub struct HashDrop {
+    pub id: &'static str,
+    /// Retarget boundary where miners shut off rigs (`start % 2016 == 0`).
+    pub start: u64,
+    /// Retarget height where difficulty drops (`start + 2016`).
+    pub end: u64,
+    /// Blocks after `end` over which hash rate recovers smoothly back to 1.0.
+    pub recover: u64,
+    /// Fraction of other miners' hash rate remaining during `[start, end)`.
+    pub factor: f64,
+    pub label: L,
+}
+pub static HASH_DROPS: &[HashDrop] = &[
+    HashDrop {
+        id: "crash2011", start: 165_312, end: 167_328, recover: 2016, factor: 0.82,
+        label: l!("Apagón de mineros (−18 % hash): muchos apagan equipos y los bloques se ralentizan", "Miners shut off rigs (−18% hash): blocks slow down until retarget"),
+    },
+    HashDrop {
+        id: "covid2020", start: 620_928, end: 622_944, recover: 2016, factor: 0.84,
+        label: l!("Desplome COVID-19 (−16 % hash): muchos equipos se apagan y los bloques se ralentizan", "COVID-19 crash (−16% hash): many rigs shut off and blocks slow down"),
+    },
+    HashDrop {
+        id: "sichuan2020", start: 653_184, end: 655_200, recover: 2016, factor: 0.84,
+        label: l!("Fin de lluvias en Sichuan (−16 % hash): granjas desconectadas hasta el reajuste", "End of Sichuan rainy season (−16% hash): farms go offline until retarget"),
+    },
+    HashDrop {
+        id: "china1", start: 683_424, end: 685_440, recover: 2016, factor: 0.84,
+        label: l!("Prohibición minera en China, 1.ª ola (−16 % hash): los bloques se frenan", "China mining ban, wave 1 (−16% hash): blocks slow down"),
+    },
+    HashDrop {
+        id: "china2", start: 687_456, end: 689_472, recover: 4032, factor: 0.72,
+        label: l!("Éxodo minero de China (−28 % hash): bloques lentos y reajuste alargándose", "China miner exodus (−28% hash): slow blocks and retarget stretching out"),
+    },
+    HashDrop {
+        id: "storm2026", start: 933_408, end: 935_424, recover: 1008, factor: 0.89,
+        label: l!("Ola de frío en EE. UU. (−11 % hash): granjas apagadas hasta el reajuste", "U.S. winter storm (−11% hash): farms curtailed until retarget"),
+    },
+];
+pub fn hash_drop_at(height: u64) -> f64 {
+    let mut m = 1.0f64;
+    for d in HASH_DROPS {
+        if height >= d.start && height < d.end {
+            m = m.min(d.factor);
+        } else if d.recover > 0 && height >= d.end && height < d.end + d.recover {
+            let t = (height - d.end) as f64 / d.recover as f64;
+            m = m.min(d.factor + (1.0 - d.factor) * t);
+        }
+    }
+    m
+}
+pub fn active_hash_drop(height: u64) -> Option<&'static HashDrop> {
+    HASH_DROPS.iter().find(|d| height >= d.start && height < d.end)
+}
+
+// ---------------------------------------------------------------------------
 // Explorer links for the milestone blocks and their featured transactions.
 // Hashes and txids were checked against mempool.space. The game only hands
 // the address to the phone's browser; it never connects by itself.
@@ -1861,6 +1945,8 @@ pub static LINKS: &[(&str, &str, &str)] = &[
     ("unclaimed", "0000000000000000004b27f9ee7ba33d6f048f684aaeb0eea4befd80f1701126", ""),
     ("bigblock", "0000000000000000000515e202c8ae73c8155fc472422d7593af87aa74f2cf3d", "0301e0480b374b32851a9462db29dc19fe830a7f7d7a88b81612b9d42099c0ae"),
     ("fee83", "0000000000000000000022d1fbfb5ea34357dc2c341b160abdf2e8c5a774f847", "b5a2af5845a8d3796308ff9840e567b14cf6bb158ff26c999e6f9a1f5448f9aa"),
+    ("capitulation2011", "0000000000000b9746bae9c3dae632c01ecb831fc0a46097cb5575be4f895885", ""),
+    ("chinaban", "000000000000000000124347f70edac39e58d972c79086d860929baf07e455aa", ""),
     ("storm", "00000000000000000001f7e8843ba6c103a3577503db97544a9b26072a0acb54", ""),
     ("twentym", "000000000000000000007e95c9885d9eb2d67a3b7027d678376bb487323004ca", ""),
     ("bip110", "00000000000000000000d1e01392faa65ceeaed307f0a3159144b84146ff24ba", ""),

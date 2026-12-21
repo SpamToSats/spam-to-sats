@@ -4193,3 +4193,132 @@ fn background_music_follows_its_setting_and_rests_during_films() {
     g.p.muted = true;
     assert_eq!(music(&g), 0);
 }
+
+#[test]
+fn pools_memorylessness_and_flapduck_quizzes() {
+    let pools = era_index("pools").unwrap();
+    let qs = quizzes_for(pools);
+    assert_eq!(qs.len(), 4, "expected original pools question + 3 memorylessness questions");
+    for (i, q) in qs.iter().enumerate() {
+        assert!(q.answer < 3, "quiz {i} answer out of range");
+        assert!(!q.explain.es.is_empty() && !q.explain.en.is_empty(), "quiz {i} missing explanation");
+    }
+    assert!(qs[1].q.es.contains("2 horas") && qs[1].options[qs[1].answer as usize].es.contains("10 minutos"));
+    assert!(qs[2].q.es.contains("solitario") && qs[2].options[qs[2].answer as usize].es.starts_with("No:"));
+    assert!(qs[3].q.es.contains("5 bloques") && qs[3].options[qs[3].answer as usize].es.contains("10 minutos"));
+
+    let mut g = fresh("flapduck", "es");
+    ready(&mut g);
+    g.core.reset(42);
+    g.enter_era(pools, T);
+    g.era_card_seen = true;
+    g.s.ms_done = MILESTONES.iter().map(|m| m.id.to_string()).collect();
+    // In pools, `follow_for(9) = 7.5` caps player share at ~11.8%.
+    g.s.hw[3] = 200;
+    g.s.speeds = vec![1, 10];
+    g.s.speed = 10;
+    g.apply_params();
+    assert!(!g.pool_active() && g.share() > 0.10 && g.share() < 0.20, "share={}", g.share());
+    let mut now = T;
+    let mut asked = false;
+    for _ in 0..2_000 {
+        now += 1000;
+        g.step(10.0, now, false);
+        if g.s.solo_streak_asked {
+            asked = true;
+            break;
+        }
+    }
+    assert!(asked, "expected unlucky solo streak nudge to fire");
+    assert!(g.feed.iter().any(|(m, _, _)| m.contains("Mala racha en solitario")), "{:?}", g.feed);
+    // Joining a pool resets the live streak counters.
+    assert!(g.join_pool(0, now));
+    assert_eq!(g.s.solo_miss_streak, 0);
+    assert_eq!(g.s.solo_miss_expected, 0.0);
+}
+
+#[test]
+fn historical_hash_drops_slow_blocks_stretch_retarget_eta_and_lower_difficulty() {
+    let taproot = era_index("taproot").unwrap();
+    let mut g = fresh("hashdrops", "es");
+    ready(&mut g);
+    g.enter_era(taproot, T);
+    g.era_card_seen = true;
+    g.s.hw[7] = 100;
+    g.s.speeds = vec![1, 50];
+    g.s.speed = 50;
+    g.apply_params();
+
+    // Verify all drops lie on retarget boundaries and recover smoothly after `end`.
+    for d in HASH_DROPS {
+        assert_eq!(d.start % 2016, 0, "{}", d.id);
+        assert_eq!(d.end, d.start + 2016, "{}", d.id);
+        assert!(d.factor > 0.5 && d.factor < 1.0, "{}", d.id);
+    }
+    assert!((hash_drop_at(687_455) - 1.0).abs() < 1e-3);
+    assert!((hash_drop_at(687_456) - 0.72).abs() < 1e-9);
+    assert!(hash_drop_at(689_472 + 2016) > 0.72 && hash_drop_at(689_472 + 2016) < 1.0);
+
+    // Measure baseline right before the record China ban wave 2 drop (block 687,455).
+    let base_rate = g.my_rate() + g.others_rate();
+    let diff0 = base_rate * MAIN_TARGET_S / hash_atlas::sim::TWO_32;
+    let t0 = g.core.time();
+    g.core.set_chain(687_455, diff0, t0);
+    g.apply_params();
+    let others_before = g.others_rate();
+    let eta_before = g.retarget_eta_sim();
+
+    // Immediately after retarget at 687,456, miners shut off rigs (-28% hash).
+    g.core.set_chain(687_456, diff0, t0);
+    g.apply_params();
+    let others_after = g.others_rate();
+    let eta_after = g.retarget_eta_sim();
+    assert!((g.hash_drop_mult() - 0.72).abs() < 1e-9);
+    assert!((others_after / others_before - 0.72).abs() < 0.02, "{others_after} / {others_before}");
+    assert!(eta_after > eta_before * 1.25 && eta_after > 18.0 * 86_400.0, "before={eta_before} after={eta_after}");
+
+    // The Mine screen shows the stretched retarget ETA.
+    g.page = Page::Mine;
+    let out = ui::render(&mut g, 845.0, T, -1);
+    let (_, texts) = hash_atlas::draw::inspect(&out).unwrap();
+    assert!(texts.iter().any(|t| t.contains("Reajuste en")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("días") && t.contains("blq")), "{texts:?}");
+
+    // Advance through the full 2,016-block window to 689,472.
+    let mut now = T;
+    for _ in 0..2_000 {
+        if g.core.height() >= 689_472 {
+            break;
+        }
+        now += 1000;
+        g.step(100.0, now, true);
+    }
+    assert!(g.core.height() >= 689_472, "height={}", g.core.height());
+    assert!(g.s.drops_seen.iter().any(|x| x == "china2"), "{:?}", g.s.drops_seen);
+    assert!(g.core.difficulty() < diff0 * 0.9, "diff {} should have dropped below {}", g.core.difficulty(), diff0);
+    assert!(g.s.ms_queue.iter().any(|x| x == "chinaban") || g.s.ms_done.iter().any(|x| x == "chinaban"));
+
+    // Both Pizza-style difficulty-drop popups can be re-read in Timeline and Questions.
+    for id in ["capitulation2011", "chinaban"] {
+        if !g.s.ms_done.iter().any(|x| x == id) {
+            g.s.ms_done.push(id.to_string());
+        }
+    }
+    g.s.ms_queue.clear();
+    g.ms_review = None;
+    g.scroll = 0.0;
+    g.last_real = now;
+    g.page = Page::Era;
+    let out = ui::render(&mut g, 4000.0, now, -1);
+    let (_, texts) = hash_atlas::draw::inspect(&out).unwrap();
+    assert!(texts.iter().any(|t| t.contains("2011")), "missing capitulation2011 in timeline");
+    assert!(texts.iter().any(|t| t.contains("27,94")), "missing chinaban in timeline");
+
+    g.scroll = 0.0;
+    g.last_real = now;
+    g.page = Page::Quizzes;
+    let out = ui::render(&mut g, 4000.0, now, -1);
+    let (_, texts) = hash_atlas::draw::inspect(&out).unwrap();
+    assert!(texts.iter().any(|t| t.contains("2011")), "missing capitulation2011 in quizzes");
+    assert!(texts.iter().any(|t| t.contains("27,94")), "missing chinaban in quizzes");
+}

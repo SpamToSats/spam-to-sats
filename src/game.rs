@@ -388,6 +388,14 @@ pub struct Save {
     pub best_hash_hex: String,
     /// Own-template mempool strategy (0 standard, 1 max sat/vB, 2 compact/fast).
     pub mempool_policy: u8,
+    /// Consecutive network blocks missed while mining solo, expected wins
+    /// accumulated during that streak, and whether the player was already
+    /// nudged toward the gambler's-fallacy checkpoint question.
+    pub solo_miss_streak: u64,
+    pub solo_miss_expected: f64,
+    pub solo_streak_asked: bool,
+    /// Historical network hash-rate drops already announced.
+    pub drops_seen: Vec<String>,
 }
 /// Bumped when eras are inserted so older saves can be remapped.
 pub const DATA_REV: u32 = 7;
@@ -759,6 +767,8 @@ pub struct Game {
     pub stream: VecDeque<bool>,
     /// The three workshop computers of the fast-machine chapter.
     pub net: crate::forknet::Net,
+    /// Last historical hash-rate drop multiplier pushed to the core.
+    pub last_drop_mult: f64,
 }
 
 pub fn btc(sat: u64) -> f64 {
@@ -844,6 +854,7 @@ impl Game {
             pps_acc: 0.0,
             pps_last: 0,
             net: crate::forknet::Net::new(RUSH_NODES, RUSH_DELAY_S, now as u64),
+            last_drop_mult: 1.0,
             chain_view: None,
             chain_view_valid: 0,
             chain_drag: 0.0,
@@ -1346,6 +1357,8 @@ impl Game {
         self.s.era_expected = 0.0;
         self.s.era_pool_fees = 0;
         self.s.era_fee_skip = 0;
+        self.s.solo_miss_streak = 0;
+        self.s.solo_miss_expected = 0.0;
         self.s.diff_hist.clear();
         self.s.interval_hist = vec![0; INTERVAL_EDGES.len() + 1];
         self.quiz_note = None;
@@ -2715,6 +2728,37 @@ impl Game {
             me / (me + others)
         }
     }
+    pub fn hash_drop_mult(&mut self) -> f64 {
+        if self.kind() == Kind::Main {
+            hash_drop_at(self.core.height())
+        } else {
+            1.0
+        }
+    }
+    pub fn active_hash_drop(&mut self) -> Option<&'static HashDrop> {
+        if self.kind() == Kind::Main {
+            active_hash_drop(self.core.height())
+        } else {
+            None
+        }
+    }
+    /// Estimated simulated seconds until the next difficulty retarget based
+    /// on the current total hash rate and difficulty.
+    pub fn retarget_eta_sim(&mut self) -> f64 {
+        let window = if self.kind() == Kind::Main { MAIN_WINDOW } else { LAB_WINDOW } as u64;
+        let ws = self.core.get(12) as u64;
+        let h = self.core.height();
+        let left = (ws / window + 1) * window - h.max(ws);
+        let target = if self.kind() == Kind::Main { MAIN_TARGET_S } else { LAB_TARGET_S };
+        let total = self.my_rate() + self.others_rate();
+        let diff = self.core.difficulty();
+        let per_block = if total > 0.0 && diff > 0.0 {
+            (diff * sim::TWO_32 / total).clamp(target * 0.1, target * 10.0)
+        } else {
+            self.block_interval()
+        };
+        left as f64 * per_block
+    }
     pub fn speed_price(&mut self, x: u32) -> Option<u64> {
         let d = SPEEDS.iter().find(|s| s.x == x)?;
         if self.kind() != Kind::Main || self.s.era < d.era || self.era().max_speed < x {
@@ -2759,6 +2803,8 @@ impl Game {
         let popular = if self.s.era == first_mainnet_era() { self.popular_mult() } else { 1.0 };
         let race_f = if self.s.race_started { self.race_unaware() } else { 0.0 };
         self.race_f_applied = race_f;
+        let drop_mult = if e.kind == Kind::Main { hash_drop_at(self.core.height()) } else { 1.0 };
+        self.last_drop_mult = drop_mult;
         let c = &mut self.core;
         match e.kind {
             Kind::Mail | Kind::Chain | Kind::Rush | Kind::Tempo => {}
@@ -2796,11 +2842,11 @@ impl Game {
                 // During the race of 2010 only the miners who have the
                 // patch mine on the chain the core simulates.
                 let aware = (1.0 - race_f).max(1e-9);
-                c.set_param(sim::P_NET_BASE_HS, e.net_hs * popular * aware);
+                c.set_param(sim::P_NET_BASE_HS, e.net_hs * popular * aware * drop_mult);
                 c.set_param(sim::P_NET_BASE_TIME, self.s.net_base_time);
                 c.set_param(sim::P_NET_GROWTH, e.growth_year.max(1e-9).ln() / (365.25 * 86_400.0));
-                c.set_param(sim::P_NET_CAP_HS, era_network_cap(e) * popular * aware);
-                c.set_param(sim::P_FOLLOW, follow_for(self.s.era) * aware);
+                c.set_param(sim::P_NET_CAP_HS, era_network_cap(e) * popular * aware * drop_mult);
+                c.set_param(sim::P_FOLLOW, follow_for(self.s.era) * aware * drop_mult);
                 c.set_param(sim::P_SUBSIDY_ON, 1.0);
                 c.set_param(sim::P_FEE_MEAN, 0.0);
                 c.set_param(sim::P_STALE_P, 0.0);
@@ -3233,6 +3279,23 @@ impl Game {
             self.s.seen_170 = true;
         }
         self.check_milestones(now);
+        if self.kind() == Kind::Main {
+            let h = self.core.height();
+            let mult = hash_drop_at(h);
+            if (mult - self.last_drop_mult).abs() > 1e-6 {
+                self.apply_params();
+            }
+            if let Some(d) = active_hash_drop(h) {
+                if !self.s.drops_seen.iter().any(|x| x == d.id) {
+                    self.s.drops_seen.push(d.id.to_string());
+                    let label = d.label.get(self.en()).to_string();
+                    self.feed_push(format!("#{} · {label}", h), now, 2);
+                    if !quiet {
+                        self.toast(label, now, 2);
+                    }
+                }
+            }
+        }
         if self.kind() == Kind::Main && self.has("merged") {
             let h = self.core.height();
             for m in MERGED {
@@ -3330,6 +3393,28 @@ impl Game {
                 }
                 // In a pool, what a block pays you is your part of it.
                 let pooled = if self.kind() == Kind::Main && self.pool_active() { Some(self.pool_block(who, ev.height, now)) } else { None };
+                if self.kind() == Kind::Main && !self.pool_active() {
+                    if who == 1 {
+                        self.s.solo_miss_streak = 0;
+                        self.s.solo_miss_expected = 0.0;
+                    } else if who == 0 && self.my_rate() > 0.0 {
+                        self.s.solo_miss_streak += 1;
+                        self.s.solo_miss_expected += self.share();
+                        let pools_era = era_index("pools").unwrap_or(9);
+                        if !self.s.solo_streak_asked && self.s.era >= pools_era && self.s.solo_miss_streak >= 6 && self.s.solo_miss_expected >= 2.0 && !self.quiz_done_n(pools_era, 2) {
+                            self.s.solo_streak_asked = true;
+                            let msg = if self.en() {
+                                format!("Unlucky solo streak ({} blocks missed in a row). Better odds on the next one? More → Goals", self.s.solo_miss_streak)
+                            } else {
+                                format!("Mala racha en solitario ({} bloques sin ninguno). ¿Suben tus opciones en el próximo? Más → Objetivos", self.s.solo_miss_streak)
+                            };
+                            self.feed_push(msg.clone(), now, 3);
+                            if animate {
+                                self.toast(msg, now, 3);
+                            }
+                        }
+                    }
+                }
                 let per_share = self.pool().is_some_and(|p| !p.lumpy());
                 if let Some((pay, pool_block)) = pooled {
                     if who == 1 || pool_block {

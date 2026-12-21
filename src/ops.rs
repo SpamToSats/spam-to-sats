@@ -594,6 +594,8 @@ impl Game {
         self.s.pool_on = true;
         self.s.pool = POOLS[i].id.to_string();
         self.s.era_pool_joined = true;
+        self.s.solo_miss_streak = 0;
+        self.s.solo_miss_expected = 0.0;
         if !self.node_needed() {
             // No node of your own in a pool: nothing of it can be down.
             self.s.node_down = false;

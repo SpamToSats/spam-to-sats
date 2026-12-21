@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased] - 2026-12-21
+
+### Added
+- **Memorylessness & gambler's fallacy quizzes (`pools` chapter)**: Added 3 bilingual (ES/EN) checkpoint questions covering the 2-hour block wait, a solo miner's unlucky streak (suggested by Bitcointalk user `flapduck`), and 5 consecutive blocks in 3 minutes, plus an in-game solo unlucky-streak reminder pointing players to the chapter quiz under **More → Goals**.
+- **Historical post-retarget hashrate drops & live retarget ETA**: Added 6 historical miner-shutoff events at real retarget boundaries (`crash2011` in Era 11, `covid2020` and `sichuan2020` in Era 17, `china1` and `china2` in Era 18, and `storm2026` in Era 20; inspired by Bitcointalk user `BattleDog`) with gradual post-retarget recovery. Blocks slow down and the estimated time to the next difficulty adjustment stretches live in the Mine monitor and wide overview.
+- **New real-block milestone popups**: Added `capitulation2011` (block `#151,200`, Oct 31, 2011, `−18.03%`) and `chinaban` (block `#689,472`, Jul 3, 2021, `−27.94%`) with verified `mempool.space` links, reviewable anytime under **More → Timeline** and **More → Questions**.
+
+## [1.0.13] - 2026-12-10
+- Background music, with its own switch in Settings.
+
+## [1.0.12] - 2026-12-10
+- Fingertip-sized touch targets, readable grey text, narration 1 dB lower.
+
+## [1.0.11] - 2026-12-09
+- Bilingual Qwen3-TTS Opus narration and Era 0 hash readout.
+
+## [1.0.8] - 2026-12-07
+- Keyboard and screen-reader access to every on-screen control.
+
+## [1.0.7] - 2026-12-07
+- Proof-of-work mining and offline progress.
+
+## [1.0.6] - 2026-12-06
+- Bounded auxiliary mining.
+
+## [1.0.5] - 2026-12-06
+- Independent auxiliary mining.
+
+## [1.0.1] - 2026-12-06
+- Responsive layout, orientation controls, and quiz fixes.
+
+## [1.0.0] - 2026-12-06
+- Initial Spam to Sats release.

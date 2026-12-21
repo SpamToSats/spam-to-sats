@@ -82,7 +82,8 @@ pub fn overview(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
                 s.rect(10.0, y, W - 20.0, 30.0, 7.0, "#0C131F");
                 s.stroke_rect(10.5, y + 0.5, W - 21.0, 29.0, 7.0, 1.0, "#1D2B42");
                 s.text(20.0, y + 12.5, 8.0, 2, CYAN, if en { "RETARGET EPOCH" } else { "ÉPOCA DE REAJUSTE" });
-                s.text(W - 20.0, y + 12.5, 8.0, 7, SOFT, &format!("{} {}", fmt_int(left, en), if en { "left" } else { "faltan" }));
+                let eta = fmt_duration(g.retarget_eta_sim(), en);
+                s.text_w(W - 20.0, y + 12.5, 8.0, 7, SOFT, &format!("{} {} · ≈ {eta}", fmt_int(left, en), if en { "left" } else { "faltan" }), W - 150.0);
                 s.bar(20.0, y + 19.0, W - 40.0, 4.5, prog, CYAN);
                 y += 38.0;
             }
@@ -1072,10 +1073,13 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
         let real = if avg > 0.0 { fmt_duration(avg / speed, en) } else { "—".into() };
         row(s, &mut ty, if en { "In real time" } else { "En tiempo real" }, &format!("≈ {real} · ×{}", g.speed()), GREEN);
     }
-    row(s, &mut ty, if en { "Retarget in" } else { "Reajuste en" }, &if retarget_on { format!("{} {}", fmt_int(left, en), if en { "blocks" } else { "bloques" }) } else { (if en { "OFF: fixed difficulty" } else { "NO: dificultad fija" }).to_string() }, if retarget_on { CYAN } else { RED });
+    let eta_s = g.retarget_eta_sim();
+    let stretched = retarget_on && eta_s > left as f64 * target * 1.12;
+    let retarget_col = if !retarget_on { RED } else if stretched { AMBER } else { CYAN };
+    row(s, &mut ty, if en { "Retarget in" } else { "Reajuste en" }, &if retarget_on { format!("{} {} · ≈ {}", fmt_int(left, en), if en { "blk" } else { "blq" }, fmt_duration(eta_s, en)) } else { (if en { "OFF: fixed difficulty" } else { "NO: dificultad fija" }).to_string() }, retarget_col);
     if retarget_on {
         let rp = 1.0 - (left as f32 / window as f32).clamp(0.0, 1.0);
-        s.bar(tx, ty - 14.0, rx - tx, 2.5, rp, CYAN);
+        s.bar(tx, ty - 14.0, rx - tx, 2.5, rp, retarget_col);
     }
     if main {
         let next_h = (height / 210_000 + 1) * 210_000;
