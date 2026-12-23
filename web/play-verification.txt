@@ -1,4 +1,0 @@
-Official Android app: Spam to Sats (package: dev.hashatlas.game)
-Publisher / Google Play Developer Account: Tore Apps (Alberto Hernandez Jimenez, Developer Account ID: 8630358729236738013)
-Google Play Appeal Case ID: 4-4254000041638
-Digital Asset Links: https://spamtosats.com/.well-known/assetlinks.json
