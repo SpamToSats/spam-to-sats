@@ -1,5 +1,6 @@
 target/
 core/target/
+desktop/target/
 out/
 __pycache__/
 *.part

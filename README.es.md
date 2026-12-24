@@ -26,12 +26,13 @@ En el laboratorio de ataques a BCH puedes ajustar el hashrate que desvías. Los 
 
 | Plataforma | Cómo |
 |---|---|
+| Windows y Linux (`x86_64`, nativo sin navegador) | [Descargar `.zip` de Windows o `.tar.gz` de Linux](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Compilar escritorio](docs/BUILD.es.md#escritorio-nativo-linux-y-windows) |
 | Android (arm64, Android 8 o superior) | [Descargar la APK firmada](https://github.com/SpamToSats/spam-to-sats/releases/latest) · [Compilarla](docs/BUILD-ANDROID.md) |
 | Web / navegadores de Linux, Windows y macOS | [Jugar en el navegador](https://spamtosats.com) · [Compilar la web](docs/BUILD.es.md#web-y-ordenadores). Probado en Chrome. |
 | Nostr (edición Génesis) | [Juega la edición Génesis descentralizada](https://npub10504el4egfeeyrjy9aym8tu4g8tzf0ycp3ztyjlae5u8e4krtyts9v2u9j.nsite.lol/): la versión 1.0.11 congelada como nsite, servida desde servidores Blossom mediante una nota firmada en Nostr, sin dominio ni empresa de hosting. No se actualiza con las nuevas versiones. |
 | iOS | Adaptador web experimental sin donaciones; prepara sus recursos con `bash ios/build.sh`. Todavía sin proyecto Xcode ni compilación verificada: [guía en español](docs/BUILD.es.md#ios) |
 
-**[Cómo compilar cada plataforma, en español](docs/BUILD.es.md):** requisitos, comandos, archivos generados y qué está probado. No hay una aplicación nativa de escritorio; `qa/desktop/` sirve para pruebas JNI y capturas en Linux. La arquitectura y los créditos están en el [README en inglés](README.md).
+**[Cómo compilar cada plataforma, en español](docs/BUILD.es.md):** requisitos, comandos, archivos generados y qué está probado. `desktop/` compila los ejecutables autónomos para Linux y Windows (`qa/desktop/` sigue disponible para pruebas JNI y capturas). La arquitectura y los créditos están en el [README en inglés](README.md).
 
 Las versiones publicadas incluyen la campaña completa, la narración original y ambos idiomas de interfaz. Las versiones ultracomprimidas para inscripciones, las de solo inglés y las comparaciones de Opus son experimentos, no descargas publicadas. No se ha inscrito nada.
 

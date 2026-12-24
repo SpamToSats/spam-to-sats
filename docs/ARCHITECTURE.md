@@ -16,6 +16,7 @@ The game never reads the clock: the host passes `now` in milliseconds. That is w
 | Host | Entry points | Painter |
 |---|---|---|
 | Android | JNI functions in `src/lib.rs` (`mod android`) ↔ `Native.java` | `MainActivity.GameView` on an Android `Canvas` |
+| Desktop (Linux & Windows) | Rust crate in `desktop/src/main.rs` (`winit` + `softbuffer`) | `desktop/src/painter.rs` (`tiny-skia` + `ab_glyph`) |
 | Desktop QA | the same JNI library loaded in a JVM | `qa/desktop/.../AwtPainter.java` (Java2D → PNG) |
 | Web | `src/web.rs` (`ha_*` exports, no bindings generator) | `web/atlas.js` on a 2D canvas |
 

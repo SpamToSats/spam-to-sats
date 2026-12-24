@@ -4,11 +4,45 @@ Ejecuta los comandos desde la raíz del repositorio, donde está `Cargo.toml`. U
 
 | Destino | Qué genera el repositorio | Estado comprobado |
 |---|---|---|
+| Escritorio Linux y Windows (`x86_64`) | Ejecutable único autónomo (`spam-to-sats` y `Spam-to-Sats.exe`) con recursos integrados | Compilado en Linux x86-64 (nativo + cruzado a Windows PE32+); humo headless, renderizado y audio verificados. |
 | Android arm64, Android 8 o superior | APK firmada | Compilada en Linux x86-64; firma y JNI verificados. Sin prueba en un teléfono físico. |
 | Navegador, también en ordenadores | WebAssembly, JavaScript y archivos estáticos | Compilada en Linux; campaña completa comprobada en Chrome. |
 | iOS | Un controlador Swift para alojar la web en `WKWebView` | Experimental: no hay proyecto Xcode completo ni compilación iOS verificada. |
 | Inscripción Bitcoin | Fragmentos del módulo y cargador HTML | Empaquetado y carga comprobados localmente. No publicado en Bitcoin ni probado en un explorador real. |
-| Escritorio nativo | Herramientas de pruebas JNI y capturas | QA en Linux; no es una aplicación de escritorio distribuible. |
+| QA JNI en escritorio | Herramientas de pruebas JNI y capturas | QA en Linux (`qa/desktop/`). |
+
+## Escritorio nativo (Linux y Windows)
+
+`desktop/` genera un único binario autónomo por sistema (`spam-to-sats` en Linux y `Spam-to-Sats.exe` en Windows) sin WebView, sin Electron y sin carpetas externas: integra `core.wasm`, las cinco fuentes `.ttf`, los efectos `.wav`, el sonido ambiente `.ogg`, `music.m4a` y las 90 pistas de narración `.ogg` (español e inglés).
+
+### Compilar para tu propio sistema (Linux o Windows)
+
+```sh
+rustup target add wasm32-unknown-unknown
+(cd core && cargo build --release --target wasm32-unknown-unknown --features host_hash)
+cp core/target/wasm32-unknown-unknown/release/atlas_core.wasm android/assets/core.wasm
+
+cargo build --release --manifest-path desktop/Cargo.toml
+```
+
+- En **Linux** solo hace falta Rust y `gcc`/`cc` (no requiere instalar paquetes `-dev` de X11, Wayland, GTK ni audio: carga dinámicamente `libX11`, `libwayland-client`, `libpulse-simple` o `libasound` en tiempo de ejecución).
+- En **Windows** solo hace falta Rust; el `.exe` resultante usa únicamente DLLs nativas del sistema (`user32`, `gdi32`, `winmm`, `comdlg32`, `shell32`).
+
+### Empaquetar Linux + Windows desde Linux
+
+`desktop/build.sh` compila `core.wasm`, pasa la prueba de humo headless y empaqueta ambos sistemas en `out/desktop/`:
+
+```sh
+rustup target add wasm32-unknown-unknown x86_64-pc-windows-gnu
+
+# Opción A: con mingw-w64 instalado (sudo apt install mingw-w64 zip)
+bash desktop/build.sh
+
+# Opción B: sin permisos root usando Zig portable (además enlaza Linux contra glibc 2.28)
+ATLAS_ZIG=/ruta/a/zig bash desktop/build.sh
+```
+
+También admite `bash desktop/build.sh --linux`, `bash desktop/build.sh --windows` y `ATLAS_FEATURES=no_donations bash desktop/build.sh`. Las partidas se guardan en `~/.local/share/spam-to-sats/` (Linux), `%APPDATA%\SpamToSats\` (Windows) o en `./saves/` junto al ejecutable para modo portable. Más detalles en [BUILD-DESKTOP.md](BUILD-DESKTOP.md).
 
 ## Web y ordenadores
 
@@ -123,7 +157,7 @@ python3 qa/test_java_build.py
 bash qa/desktop/run.sh es
 ```
 
-La última orden ejecuta JNI y genera capturas en `out/previews/`. Para jugar en un ordenador, usa la versión web.
+La última orden ejecuta JNI y genera capturas en `out/previews/`. Para la aplicación nativa de escritorio, véase la sección [Escritorio nativo (Linux y Windows)](#escritorio-nativo-linux-y-windows).
 
 ## Regenerar la narración (español e inglés)
 
