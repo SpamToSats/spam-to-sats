@@ -49,7 +49,7 @@ pub fn page(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         // wraps instead of running off the card.
         let place = wrap(v.place, 40);
         let extra = (place.len() as f32 - 1.0).max(0.0) * 12.0;
-        let ch = 62.0 + extra + body_h + 38.0 + ctx.len() as f32 * 14.0 + 42.0;
+        let ch = 62.0 + extra + body_h + 38.0 + ctx.len() as f32 * 14.0 + 42.0 + if v.url.is_empty() { 0.0 } else { 6.0 };
         s.card(X, y, WW, ch, accent);
         let fresh = g.voice_mark.as_deref() == Some(v.id);
         if fresh {
@@ -97,7 +97,7 @@ pub fn page(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
             yy += 14.0;
         }
         if !v.url.is_empty() {
-            s.button(X + 14.0, y + ch - 34.0, WW - 28.0, 24.0, if en { "Read the original ↗" } else { "Leer el original ↗" }, &format!("url:{}", v.url), Btn::Plain);
+            s.button(X + 14.0, y + ch - 40.0, WW - 28.0, 30.0, if en { "Read the original ↗" } else { "Leer el original ↗" }, &format!("url:{}", v.url), Btn::Plain);
         }
         y += ch + 8.0;
     }

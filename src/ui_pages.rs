@@ -176,7 +176,7 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
                 y += ch + 6.0;
             }
             let owned = g.autodump_owned();
-            let bh = if owned { 96.0 } else { 62.0 };
+            let bh = if owned { 104.0 } else { 68.0 };
             s.rect(X, y, WW, bh, 8.0, "#171230");
             s.stroke_rect(X + 0.5, y + 0.5, WW - 1.0, bh - 1.0, 8.0, 1.0, PURPLE);
             s.text(X + 14.0, y + 20.0, 9.0, 2, PURPLE, &format!("≈ +{:.2} % · {}", total * 100.0, if en { "AVERAGE EXTRA INCOME" } else { "INGRESO EXTRA MEDIO" }));
@@ -185,11 +185,11 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
                 s.text_w(X + 36.0, y + 46.0, 11.5, 1, GREEN, &format!("{} · {} {}", if en { "Auto-dumper on" } else { "Autodumpeador activo" }, if en { "sold so far:" } else { "vendido hasta ahora:" }, fmt_btc(g.s.total_merged, en)), WW - 50.0);
             } else {
                 let bag = g.s.merged_bag as u64;
-                s.button(X + 14.0, y + 28.0, WW - 28.0, 28.0, &format!("{} · {}", if en { "Dump them for" } else { "Dumpearlas por" }, fmt_btc(bag, en)), "dump", if bag > 0 { Btn::Hot } else { Btn::Off });
+                s.button(X + 14.0, y + 28.0, WW - 28.0, 32.0, &format!("{} · {}", if en { "Dump them for" } else { "Dumpearlas por" }, fmt_btc(bag, en)), "dump", if bag > 0 { Btn::Hot } else { Btn::Off });
             }
             if owned {
                 let label = if g.autodump() { if en { "Switch the auto-dumper off" } else { "Desactivar el autodumpeador" } } else if en { "Switch the auto-dumper on" } else { "Activar el autodumpeador" };
-                s.button(X + 14.0, y + 62.0, WW - 28.0, 26.0, label, "autodump:toggle", Btn::Plain);
+                s.button(X + 14.0, y + 66.0, WW - 28.0, 30.0, label, "autodump:toggle", Btn::Plain);
             }
             y += bh + 6.0;
             if !g.autodump() {
@@ -249,13 +249,13 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         let newest = g.hw_on_sale(i);
         let afford = g.s.wallet >= price;
         let dev_row = g.ext_miner() && owned > 0;
-        let dr = if dev_row { 34.0 } else { 0.0 };
-        let ch = 124.0 + dr + info_height(g, hw.id);
+        let dr = if dev_row { 38.0 } else { 0.0 };
+        let ch = 130.0 + dr + info_height(g, hw.id);
         s.card(X, y, WW, ch, if g.dev_down(i) { RED } else if newest { AMBER } else { DIM });
         if dev_row {
-            crate::ui_ops::device_row(g, s, i, X + 14.0, y + 121.0, WW - 28.0, now);
+            crate::ui_ops::device_row(g, s, i, X + 14.0, y + 128.0, WW - 28.0, now);
         }
-        info_block(g, s, hw.id, X + 14.0, y + 122.0 + dr, WW - 28.0);
+        info_block(g, s, hw.id, X + 14.0, y + 128.0 + dr, WW - 28.0);
         s.text_w(X + 14.0, y + 24.0, 15.0, 1, if newest { TEXT } else { SOFT }, hw.name.get(en), WW - 150.0);
         s.text_w(X + WW - 14.0, y + 23.0, 10.5, 7, AMBER, &format!("{} {}", fmt_int(owned, en), if en { if owned == 1 { "machine" } else { "machines" } } else if owned == 1 { "máquina" } else { "máquinas" }), 130.0);
         s.text_w(X + 14.0, y + 41.0, 10.5, 0, SOFT, hw.note.get(en), WW - 28.0);
@@ -284,7 +284,7 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         let armed = g.retire_ask.is_some_and(|(k, at)| k == i && now - at < 5000);
         let side = if retire { 82.0 } else { 62.0 };
         if newest {
-            s.button(X + 14.0, y + 86.0, WW - 28.0 - side - 6.0, 30.0, &format!("{} · {}", if en { "Buy lot" } else { "Comprar lote" }, fmt_btc(price, en)), &format!("hw:{i}"), if afford { Btn::Hot } else { Btn::Off });
+            s.button(X + 14.0, y + 86.0, WW - 28.0 - side - 6.0, 34.0, &format!("{} · {}", if en { "Buy lot" } else { "Comprar lote" }, fmt_btc(price, en)), &format!("hw:{i}"), if afford { Btn::Hot } else { Btn::Off });
         } else {
             let why = if !g.hw_available(i) && !g.is_retired(i) {
                 if en { "Not on sale yet: this is your own PC" } else { "Aún no se vende: es tu propio PC" }
@@ -294,10 +294,10 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
                 "Anticuado: ya no se vende"
             };
             // Not for sale: the button is there, switched off, and says why.
-            s.button(X + 14.0, y + 86.0, WW - 28.0 - side - 6.0, 30.0, why, "hw:none", Btn::Off);
+            s.button(X + 14.0, y + 86.0, WW - 28.0 - side - 6.0, 34.0, why, "hw:none", Btn::Off);
         }
         if retire {
-            s.button(X + WW - 14.0 - side, y + 86.0, side, 30.0, if armed { if en { "Sure?" } else { "¿Seguro?" } } else if en { "Retire" } else { "Retirar" }, &format!("retire:{i}"), Btn::Danger);
+            s.button(X + WW - 14.0 - side, y + 86.0, side, 34.0, if armed { if en { "Sure?" } else { "¿Seguro?" } } else if en { "Retire" } else { "Retirar" }, &format!("retire:{i}"), Btn::Danger);
             if armed {
                 let spent = g.s.hw_spent.get(i).copied().unwrap_or(0);
                 let msg = if spent > 0 {
@@ -311,7 +311,7 @@ pub fn rigs(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
                 s.text_w(X + WW / 2.0, y + 77.0, 10.0, 6, RED, &msg, WW - 26.0);
             }
         } else {
-            s.button(X + WW - 14.0 - side, y + 86.0, side, 30.0, if en { "Max" } else { "Máx." }, &format!("hwmax:{i}"), if afford { Btn::Go } else { Btn::Off });
+            s.button(X + WW - 14.0 - side, y + 86.0, side, 34.0, if en { "Max" } else { "Máx." }, &format!("hwmax:{i}"), if afford { Btn::Go } else { Btn::Off });
         }
         if g.retire_needs_newer(i) && !newest {
             s.text_w(X + 14.0, y + 77.0, 9.5, 0, DIM, if en { "To retire them, first own a machine of a newer kind." } else { "Para retirarlas, ten antes alguna máquina de un tipo más nuevo." }, WW - 28.0);
@@ -378,7 +378,7 @@ pub fn research(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         let afford = g.s.wallet >= cost;
         // The effect is shown whole: the card grows with it.
         let more = 14.0 * crate::draw::wrap(r.effect_text.get(en), 44).len().saturating_sub(2) as f32;
-        let base_h = if done { 92.0 } else { 126.0 } + more;
+        let base_h = if done { 92.0 } else { 134.0 } + more;
         let ch = base_h + info_height(g, r.id);
         let accent = if done { GREEN } else if met { AMBER } else { DIM };
         s.card(X, y, WW, ch, accent);
@@ -424,7 +424,7 @@ pub fn research(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
             } else {
                 format!("{} · {}", if en { "Study" } else { "Estudiar" }, fmt_btc(cost, en))
             };
-            s.button(X + 14.0, y + 88.0 + more, WW - 28.0, 30.0, &label, &format!("research:{}", r.id), if met && afford { Btn::Hot } else { Btn::Off });
+            s.button(X + 14.0, y + 88.0 + more, WW - 28.0, 34.0, &label, &format!("research:{}", r.id), if met && afford { Btn::Hot } else { Btn::Off });
         }
         info_block(g, s, r.id, X + 14.0, y + base_h - 2.0, WW - 28.0);
         y += ch + 8.0;
@@ -456,13 +456,13 @@ fn nodes(g: &mut Game, s: &mut Scene, y0: f32) -> f32 {
         (_, true) => (g.t("En solitario", "Solo"), g.t("Tu nodo publica tus bloques, y cada uno es entero para ti.", "Your node publishes your blocks, and each one is all yours.")),
         (_, false) => (g.t("En solitario", "Solo"), g.t("Aún no existen los pools: cada minero trabaja con su propio nodo.", "Pools do not exist yet: every miner works with their own node.")),
     };
-    s.card(X, y, WW, 92.0, if pooled { CYAN } else { AMBER });
+    s.card(X, y, WW, 96.0, if pooled { CYAN } else { AMBER });
     s.icon(if pooled { Icon::Net } else { Icon::Pick }, X + 26.0, y + 26.0, 18.0, if pooled { CYAN } else { AMBER });
     s.text_w(X + 46.0, y + 24.0, 14.5, 1, TEXT, &head, WW - 60.0);
     s.text_w(X + 46.0, y + 41.0, 10.0, 0, SOFT, &sub, WW - 60.0);
     let label = if open { g.t("Elegir: pool o solitario", "Choose: pool or solo") } else { format!("{} {}", g.t("Los pools llegan en el bloque", "Pools arrive at block"), fmt_int(POOLS[0].height, en)) };
-    s.button(X + 14.0, y + 54.0, WW - 28.0, 30.0, &label, "pool", if open { Btn::Plain } else { Btn::Off });
-    y += 100.0;
+    s.button(X + 14.0, y + 54.0, WW - 28.0, 34.0, &label, "pool", if open { Btn::Plain } else { Btn::Off });
+    y += 104.0;
 
     y = section(s, y, if en { "WHO PUBLISHES THE BLOCKS · 5 NODES" } else { "QUIÉN PUBLICA LOS BLOQUES · 5 NODOS" });
     y = s.para(X + 2.0, y + 2.0, 10.5, 15.0, 58, 6, DIM, if en {
@@ -742,7 +742,7 @@ pub fn more(g: &mut Game, s: &mut Scene, _now: i64) -> f32 {
         ("goals", Icon::Flag, g.t("Objetivos", "Goals"), g.t("Qué hacer y por qué", "What to do and why")),
         ("glossary", Icon::Book, g.t("Glosario", "Glossary"), format!("{}/{} {}", unlocked, GLOSSARY.len(), g.t("conceptos", "concepts"))),
         ("library", Icon::Chip, g.t("Biblioteca", "Library"), g.t("Qué es cada mejora", "What each upgrade is")),
-        ("quizzes", Icon::Info, g.t("Preguntas", "Questions"), format!("{} {}", g.s.quiz.len() + g.s.ms_done.len(), g.t("para repasar", "to go over"))),
+        ("quizzes", Icon::Info, g.t("Preguntas", "Questions"), format!("{} {}", g.s.quiz.len() + g.s.ms_done.len() + g.s.luck_done.len(), g.t("para repasar", "to go over"))),
         ("voices", Icon::Envelope, g.t("Voces", "Voices"), format!("{}/{} {}", g.s.voices.len().min(VOICES.len()), VOICES.len(), if g.s.voice_new { g.t("· ¡nueva!", "· new!") } else { g.t("mensajes reales", "real messages") })),
         ("films", Icon::Film, g.t("Cinemateca", "Cinema"), g.t("Vuelve a verlas", "Watch them again")),
         ("eralog", Icon::Clock, g.t("Cronología", "Timeline"), format!("{}/{} eras", g.s.era + 1, ERAS.len())),
@@ -966,11 +966,13 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     }
     let (yes, no) = if en { ("ON", "OFF") } else { ("SÍ", "NO") };
     let v = |b: bool| if b { yes } else { no };
+    y = section(s, y, "AUDIO");
     y = toggle_row(s, y, if en { "Sound effects" } else { "Efectos de sonido" }, v(!g.p.muted), !g.p.muted, "audio");
     y = toggle_row(s, y, if en { "Background music" } else { "Música de fondo" }, v(g.p.music), g.p.music, "music");
     if cfg!(not(target_arch = "wasm32")) {
         y = toggle_row(s, y, if en { "Room tone (fans, machines)" } else { "Sonido de la sala (ventiladores)" }, v(g.p.ambient), g.p.ambient, "ambient");
     }
+    y = section(s, y + 4.0, if en { "DISPLAY & PLAY" } else { "PANTALLA Y JUEGO" });
     y = toggle_row(s, y, if en { "Play chapter films by themselves" } else { "Vídeo automático al empezar capítulo" }, v(g.p.autofilm), g.p.autofilm, "autofilm");
     y = toggle_row(s, y, if en { "Cinematic narration" } else { "Narración de cinemáticas" }, v(g.p.voice), g.p.voice, "voice");
     if cfg!(not(target_arch = "wasm32")) {
@@ -979,7 +981,7 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         y = toggle_row(s, y, if en { "Full screen" } else { "Pantalla completa" }, v(g.p.fullscreen), g.p.fullscreen, "fullscreen");
     }
     y = toggle_row(s, y, if en { "Reduced motion" } else { "Movimiento reducido" }, v(g.p.reduced), g.p.reduced, "motion");
-    y += 4.0;
+    y = section(s, y + 4.0, if en { "SIMULATION" } else { "SIMULACIÓN" });
     s.button(X, y, WW, 46.0, &format!("{}: {}", if en { "Offline simulation ticks" } else { "Ticks de simulación sin conexión" }, g.p.offline_ticks), "offline_ticks", Btn::Plain);
     y = s.para(X + 2.0, y + 60.0, 10.5, 15.0, 58, 4, DIM, if en {
         "More ticks give finer results when catching up. Fewer ticks finish sooner with less precision. Both simulate the same time away."
@@ -995,6 +997,7 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     if cfg!(not(target_arch = "wasm32")) {
         y = s.para(X + 2.0, y + 8.0, 10.5, 15.0, 58, 9, DIM, if en { "With the game closed, your phone tells you when the node goes down, miners stop or the power is cut, unless a watchdog deals with it. If no alert ever arrives, allow notifications for Spam to Sats in Android's settings." } else { "Con el juego cerrado, el móvil te avisa cuando se cae el nodo, se paran mineros o hay un apagón, salvo que un watchdog lo resuelva. Si no te llega ningún aviso, permite las notificaciones de Spam to Sats en los ajustes de Android." }) + 8.0;
     }
+    y = section(s, y, if en { "BACKUP & RESET" } else { "COPIA Y REINICIO" });
     s.button(X, y, WW / 2.0 - 4.0, 44.0, if en { "Export save" } else { "Exportar partida" }, "export", Btn::Plain);
     s.button(X + WW / 2.0 + 4.0, y, WW / 2.0 - 4.0, 44.0, if en { "Import save" } else { "Importar partida" }, "import", Btn::Plain);
     y += 54.0;
@@ -1029,7 +1032,7 @@ pub fn settings(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
         for (i, (id, label)) in items.iter().enumerate() {
             s.button(X + (i % 2) as f32 * (bw + 8.0), y + (i / 2) as f32 * 46.0, bw, 40.0, label, id, Btn::Danger);
         }
-        y += 4.0 * 46.0 + 4.0;
+        y += (items.len().div_ceil(2) as f32) * 46.0 + 4.0;
         y = s.para(X + 2.0, y + 10.0, 10.5, 15.0, 58, 4, DIM, if en { "«Complete goal» handles goals that are not a matter of waiting; for heights and blocks use the ×1000 clock or +24 hours. Tap the version line seven times to hide this." } else { "«Cumplir objetivo» resuelve los objetivos que no son de esperar; para alturas y bloques usa el reloj ×1000 o +24 horas. Toca siete veces la línea de versión para ocultar esto." });
     }
     y + 10.0

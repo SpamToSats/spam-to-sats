@@ -60,19 +60,31 @@ pub fn status_bar(g: &mut Game, s: &mut Scene, y: f32, now: i64) -> f32 {
         s.rect(x, y, w, h, 9.0, "#2A0E14");
         s.stroke_rect(x + 0.5, y + 0.5, w - 1.0, h - 1.0, 9.0, 1.6, &alpha(RED, blink));
         s.dot(x + 18.0, y + 19.0, 5.5, &alpha(RED, blink));
+        let draw_sub = |s: &mut Scene, sub: &str, chars: usize, maxw: f32| {
+            let lines = wrap(sub, chars);
+            for (idx, line) in lines.iter().take(2).enumerate() {
+                let mut t = line.clone();
+                if idx == 1 && lines.len() > 2 {
+                    t.push('…');
+                }
+                s.text_w(x + 12.0, y + 35.0 + idx as f32 * 11.5, 10.0, 0, "#F0B6BE", &t, maxw);
+            }
+        };
         if g.power_out() {
             let left = mins_left(g, g.s.power_out_until);
             s.icon(Icon::Bolt, x + w - 34.0, y + 28.0, 26.0, &alpha(RED, blink));
             s.text_w(x + 30.0, y + 23.0, 11.0, 2, RED, &g.t("APAGÓN · NO HAY LUZ", "POWER CUT · NO POWER"), w - 90.0);
             let tail = if g.has_ups() { g.t("y todo arranca solo.", "and everything starts by itself.") } else { g.t("y habrá que arrancarlo todo.", "and everything will need starting.") };
-            s.text_w(x + 12.0, y + 42.0, 10.5, 0, "#F0B6BE", &format!("{} ~{left} {tail}", g.t("Vuelve en", "Back in")), w - 70.0);
+            let sub = format!("{} ~{left} {tail}", g.t("Vuelve en", "Back in"));
+            draw_sub(s, &sub, 52, w - 70.0);
             return y + h + 6.0;
         }
         if g.net_out() {
             let left = mins_left(g, g.s.net_out_until);
             s.icon(Icon::Net, x + w - 34.0, y + 28.0, 26.0, &alpha(RED, blink));
             s.text_w(x + 30.0, y + 23.0, 11.0, 2, RED, &g.t("SIN INTERNET · NO ESTÁS MINANDO", "NO INTERNET · YOU ARE NOT MINING"), w - 90.0);
-            s.text_w(x + 12.0, y + 42.0, 10.5, 0, "#F0B6BE", &format!("{} ~{left}. {}", g.t("Vuelve sola en", "Back by itself in"), g.t("Sin red no llega trabajo ni salen bloques.", "With no network, no work comes in and no block goes out.")), w - 70.0);
+            let sub = format!("{} ~{left}. {}", g.t("Vuelve sola en", "Back by itself in"), g.t("Sin red no llega trabajo ni salen bloques.", "With no network, no work comes in and no block goes out."));
+            draw_sub(s, &sub, 52, w - 70.0);
             return y + h + 6.0;
         }
         let wait = if g.s.node_down && g.s.node_back_at > 0 { Some(mins_left(g, g.s.node_back_at)) } else { None };
@@ -87,7 +99,7 @@ pub fn status_bar(g: &mut Game, s: &mut Scene, y: f32, now: i64) -> f32 {
             (g.t("MINEROS PARADOS", "MINERS STOPPED"), format!("{}: {}", down_names(g), g.t("no están haciendo hashes.", "not hashing.")))
         };
         s.text_w(x + 30.0, y + 23.0, 11.0, 2, RED, &head, w - 150.0);
-        s.text_w(x + 12.0, y + 42.0, 10.5, 0, "#F0B6BE", &sub, w - 132.0);
+        draw_sub(s, &sub, 40, w - 132.0);
         s.button(x + w - 112.0, y + 9.0, 102.0, 38.0, if en { "Restart" } else { "Reiniciar" }, "fix:all", Btn::Danger);
         return y + h + 6.0;
     }
@@ -272,23 +284,23 @@ pub fn device_row(g: &mut Game, s: &mut Scene, i: usize, x: f32, y: f32, w: f32,
     let down = g.dev_down(i);
     let blink = if g.p.reduced { 1.0 } else { 0.5 + 0.5 * ((now as f32) / 220.0).sin().abs() };
     s.line(x, y, x + w, y, 1.0, "#1A2840");
-    s.dot(x + 6.0, y + 17.0, 4.0, &if down { alpha(RED, blink) } else { GREEN.to_string() });
-    s.text(x + 16.0, y + 20.5, 9.0, 2, if down { RED } else { GREEN }, if down { if en { "STOPPED" } else { "PARADO" } } else if en { "RUNNING" } else { "EN MARCHA" });
+    s.dot(x + 6.0, y + 19.0, 4.0, &if down { alpha(RED, blink) } else { GREEN.to_string() });
+    s.text(x + 16.0, y + 22.5, 9.0, 2, if down { RED } else { GREEN }, if down { if en { "STOPPED" } else { "PARADO" } } else if en { "RUNNING" } else { "EN MARCHA" });
     let bw = 150.0;
     if down {
         let back = g.dev_back_at(i);
         if back > 0 && !g.power_out() {
-            s.text_w(x + 76.0, y + 20.5, 9.0, 2, SOFT, &format!("watchdog ~{}", mins_left(g, back)), w - bw - 84.0);
+            s.text_w(x + 76.0, y + 22.5, 9.0, 2, SOFT, &format!("watchdog ~{}", mins_left(g, back)), w - bw - 84.0);
         }
-        s.button(x + w - bw, y + 5.0, bw, 24.0, if en { "Restart" } else { "Reiniciar" }, &format!("fix:dev:{i}"), if g.power_out() { Btn::Off } else { Btn::Danger });
+        s.button(x + w - bw, y + 5.0, bw, 28.0, if en { "Restart" } else { "Reiniciar" }, &format!("fix:dev:{i}"), if g.power_out() { Btn::Off } else { Btn::Danger });
     } else if g.has_watchdog(i) {
-        s.icon(Icon::Shield, x + w - 86.0, y + 17.0, 11.0, GREEN);
-        s.text(x + w, y + 20.5, 9.0, 7, GREEN, "WATCHDOG ✓");
+        s.icon(Icon::Shield, x + w - 86.0, y + 19.0, 11.0, GREEN);
+        s.text(x + w, y + 22.5, 9.0, 7, GREEN, "WATCHDOG ✓");
     } else if g.can_buy_watchdog(i) {
         let price = g.watchdog_price();
-        s.button(x + w - bw - 20.0, y + 5.0, bw + 20.0, 24.0, &format!("Watchdog · {}", fmt_btc(price, en)), &format!("wd:{i}"), if g.s.wallet >= price { Btn::Hot } else { Btn::Off });
+        s.button(x + w - bw - 20.0, y + 5.0, bw + 20.0, 28.0, &format!("Watchdog · {}", fmt_btc(price, en)), &format!("wd:{i}"), if g.s.wallet >= price { Btn::Hot } else { Btn::Off });
     } else {
-        s.text_w(x + w, y + 20.5, 9.0, 7, DIM, if en { "no watchdog: research the node's first" } else { "sin watchdog: investiga antes el del nodo" }, w - 90.0);
+        s.text_w(x + w, y + 22.5, 9.0, 7, DIM, if en { "no watchdog: research the node's first" } else { "sin watchdog: investiga antes el del nodo" }, w - 90.0);
     }
 }
 

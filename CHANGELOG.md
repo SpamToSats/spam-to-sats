@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.18] - 2026-12-23
+
+### Changed
+- **UI/UX polish (interface-only, zero gameplay changes)**:
+  - Fixed Developer Tools text overlapping the lower rows in **Settings**.
+  - Fixed Android/Web Back navigation on active modals (`luck_modal`, `node_box`, and `halving_card`) and preserved modal scroll position when tapping controls inside scrollable modals on compact landscape screens, while allowing portrait modals to scroll on short viewports.
+  - Tightened Milestone and Randomness result-modal vertical spacing so full bilingual explanations display cleanly without truncation.
+  - Improved legibility and touch comfort across the Mine header maturing badge, wrapped blocked-goal hints, fault status bar, race telemetry rows, notice banners, Settings section headers, and action buttons in Rigs, Research, Merged Mining, Network, and Voices, plus updated the **More → Questions** tile counter.
+
 ## [1.0.17] - 2026-12-22
 
 ### Changed

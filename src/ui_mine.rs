@@ -108,25 +108,25 @@ fn goal_and_notices(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     if g.s.visiting {
         // Replaying a lab: the campaign waits, frozen, one tap away.
         let en = g.en();
-        s.rect(10.0, top, W - 20.0, 28.0, 7.0, "#171230");
-        s.stroke_rect(10.5, top + 0.5, W - 21.0, 27.0, 7.0, 1.0, PURPLE);
-        s.icon(Icon::Recycle, 25.0, top + 14.0, 12.0, PURPLE);
-        s.text_w(38.0, top + 18.0, 9.5, 2, PURPLE, if en { "REPLAYING · THE CAMPAIGN GOES ON" } else { "REJUGANDO · LA CAMPAÑA SIGUE" }, W - 190.0);
-        s.button(W - 142.0, top + 3.0, 128.0, 22.0, if en { "Back to campaign" } else { "Volver a la campaña" }, "lab:home", Btn::Plain);
-        top += 34.0;
+        s.rect(10.0, top, W - 20.0, 34.0, 7.0, "#171230");
+        s.stroke_rect(10.5, top + 0.5, W - 21.0, 33.0, 7.0, 1.0, PURPLE);
+        s.icon(Icon::Recycle, 25.0, top + 17.0, 12.0, PURPLE);
+        s.text_w(38.0, top + 21.0, 9.5, 2, PURPLE, if en { "REPLAYING · THE CAMPAIGN GOES ON" } else { "REJUGANDO · LA CAMPAÑA SIGUE" }, W - 190.0);
+        s.button(W - 142.0, top + 4.0, 128.0, 26.0, if en { "Back to campaign" } else { "Volver a la campaña" }, "lab:home", Btn::Plain);
+        top += 40.0;
     }
     if let Some(f) = crate::cinema::pending_extra(g).filter(|_| !g.s.visiting) {
         // A film about something this chapter lets you do: offered here,
         // by the goals, until it is watched or waved away.
         let en = g.en();
-        s.rect(10.0, top, W - 20.0, 30.0, 7.0, "#0F2418");
-        s.stroke_rect(10.5, top + 0.5, W - 21.0, 29.0, 7.0, 1.0, GREEN);
-        s.icon(Icon::Play, 25.0, top + 15.0, 12.0, GREEN);
-        s.text(38.0, top + 12.0, 8.0, 2, GREEN, if en { "NEW FILM" } else { "VÍDEO NUEVO" });
-        s.text_w(38.0, top + 24.0, 10.0, 0, TEXT, &{ let m = f.mechanic.get(en); let mut c = m.chars(); c.next().map(|x| x.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }, W - 150.0);
-        s.button(W - 104.0, top + 4.0, 62.0, 22.0, if en { "Watch" } else { "Ver" }, &format!("film:{}", f.id), Btn::Go);
-        s.button(W - 38.0, top + 4.0, 24.0, 22.0, "×", &format!("filmskip:{}", f.id), Btn::Plain);
-        top += 36.0;
+        s.rect(10.0, top, W - 20.0, 34.0, 7.0, "#0F2418");
+        s.stroke_rect(10.5, top + 0.5, W - 21.0, 33.0, 7.0, 1.0, GREEN);
+        s.icon(Icon::Play, 25.0, top + 17.0, 12.0, GREEN);
+        s.text(38.0, top + 13.5, 8.0, 2, GREEN, if en { "NEW FILM" } else { "VÍDEO NUEVO" });
+        s.text_w(38.0, top + 26.5, 10.0, 0, TEXT, &{ let m = f.mechanic.get(en); let mut c = m.chars(); c.next().map(|x| x.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }, W - 150.0);
+        s.button(W - 104.0, top + 4.0, 62.0, 26.0, if en { "Watch" } else { "Ver" }, &format!("film:{}", f.id), Btn::Go);
+        s.button(W - 38.0, top + 4.0, 24.0, 26.0, "×", &format!("filmskip:{}", f.id), Btn::Plain);
+        top += 40.0;
     }
     top
 }
@@ -148,13 +148,18 @@ fn goal_card(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
     let en = g.en();
     let y = HEADER_H + 8.0;
     let e = g.era();
-    let hgt = 84.0;
+    let mut hgt = 84.0;
     let x = 10.0;
     let w = W - 20.0;
     match g.current_goal() {
         Some(i) => {
             let gd = &e.goals[i];
             let (v, n) = g.goal_progress(gd.goal);
+            let blocked = g.goal_blocked(gd.goal);
+            let blocked_lines = blocked.as_deref().map(|msg| wrap(msg, 42));
+            if blocked_lines.as_ref().is_some_and(|l| l.len() > 1) {
+                hgt = 96.0;
+            }
             let flash = (now - g.goal_flash) < 1200;
             let glow = if flash { 0.5 + 0.5 * ((now - g.goal_flash) as f32 / 120.0).sin().abs() } else { 0.0 };
             s.rect(x, y, w, hgt, 9.0, "#0E1624");
@@ -183,13 +188,17 @@ fn goal_card(g: &mut Game, s: &mut Scene, now: i64) -> f32 {
                 Some(Page::Research) => Some((if en { "RESEARCH ▸" } else { "INVESTIGAR ▸" }).to_string()),
                 Some(Page::Rigs) => Some((if en { "RIGS ▸" } else { "EQUIPO ▸" }).to_string()),
                 _ if matches!(gd.goal, Goal::Speed(_)) => Some((if en { "CLOCK ↗" } else { "RELOJ ↗" }).to_string()),
-                _ if g.goal_blocked(gd.goal).is_some() => Some((if en { "not this way" } else { "así no" }).to_string()),
+                _ if blocked.is_some() => Some((if en { "not this way" } else { "así no" }).to_string()),
                 _ => g.goal_eta(gd.goal).map(|t| format!("≈ {}", fmt_duration(t, en))),
             };
             let room = if note.is_some() { w - 28.0 - 78.0 } else { w - 28.0 };
             // If mining this way can never get there, say so instead.
-            match (g.goal_blocked(gd.goal), &maturing) {
-                (Some(msg), _) => s.text_w(x + 14.0, y + 75.0, 10.5, 0, RED, &msg, room),
+            match (blocked_lines.as_deref(), &maturing) {
+                (Some(lines), _) => {
+                    for (k, line) in lines.iter().take(2).enumerate() {
+                        s.text_w(x + 14.0, y + 74.0 + k as f32 * 11.5, 10.0, 0, RED, line, room);
+                    }
+                }
                 // Mined, and not spendable yet: say so, and how long is left.
                 (None, Some(msg)) => s.text_w(x + 14.0, y + 75.0, 10.5, 0, AMBER, msg, room),
                 (None, None) => s.text_w(x + 14.0, y + 75.0, 10.5, 0, SOFT, gd.why.get(en), room),
@@ -1059,8 +1068,8 @@ fn race_machine(g: &mut Game, s: &mut Scene, top: f32, bottom: f32, now: i64) {
     let avg = g.core.get(11);
     let speed = g.speed() as f64;
     let row = |s: &mut Scene, ty: &mut f32, label: &str, value: &str, col: &str| {
-        s.text(tx, *ty, 10.5, 0, SOFT, label);
-        s.text_w(rx, *ty, 11.0, 7, col, value, rx - tx - 78.0);
+        s.text_w(tx, *ty, 10.5, 0, SOFT, label, 106.0);
+        s.text_w(rx, *ty, 11.0, 7, col, value, rx - tx - 114.0);
         *ty += 17.5;
     };
     let avg_txt = if avg > 0.0 { fmt_duration(avg, en) } else { "—".into() };

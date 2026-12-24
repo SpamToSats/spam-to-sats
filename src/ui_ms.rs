@@ -86,23 +86,23 @@ pub fn modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
         _ => {
             let right = g.ms_choice == Some(m.answer);
             let k = if g.p.reduced { 1.0 } else { ease_out_back((ms as f32 / 350.0).min(1.0)) };
-            let cy = y + 150.0;
+            let cy = y + 104.0;
             let col = if right { GREEN } else { RED };
             s.push(W / 2.0, cy, 0.0, k.max(0.01));
-            s.dot(0.0, 0.0, 44.0, &alpha(col, 0.15));
-            s.ring(0.0, 0.0, 44.0, 3.0, col);
-            s.icon(if right { Icon::Check } else { Icon::Cross }, 0.0, 0.0, 44.0, col);
+            s.dot(0.0, 0.0, 36.0, &alpha(col, 0.15));
+            s.ring(0.0, 0.0, 36.0, 3.0, col);
+            s.icon(if right { Icon::Check } else { Icon::Cross }, 0.0, 0.0, 36.0, col);
             s.pop();
             if right && !g.p.reduced {
                 for i in 0..18u32 {
                     let a = i as f32 / 18.0 * std::f32::consts::TAU;
-                    let d = 50.0 + ease_out((ms as f32 / 900.0).min(1.0)) * 70.0;
+                    let d = 42.0 + ease_out((ms as f32 / 900.0).min(1.0)) * 66.0;
                     s.dot(W / 2.0 + a.cos() * d, cy + a.sin() * d, 3.0, &alpha(GREEN, (1.0 - ms as f32 / 900.0).max(0.0)));
                 }
             }
             let head = if right { if en { "Correct!" } else { "¡Correcto!" } } else if en { "Not this time" } else { "Esta vez no" };
-            s.text(W / 2.0, cy + 84.0, 22.0, 3, col, head);
-            let mut yy = cy + 112.0;
+            s.text(W / 2.0, cy + 62.0, 22.0, 3, col, head);
+            let mut yy = cy + 86.0;
             if right && !review {
                 s.rect(x + 40.0, yy, w - 80.0, 50.0, 8.0, GREEN_D);
                 s.stroke_rect(x + 40.5, yy + 0.5, w - 81.0, 49.0, 8.0, 1.0, GREEN);
@@ -111,8 +111,9 @@ pub fn modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
                 yy += 66.0;
             }
             s.text(x + 16.0, yy + 6.0, 9.5, 2, CYAN, if en { "THE ANSWER" } else { "LA RESPUESTA" });
-            yy = s.para(x + 16.0, yy + 26.0, 13.5, 19.0, 44, 3, TEXT, m.options[m.answer as usize].get(en)) + 6.0;
-            s.para(x + 16.0, yy, 12.0, 17.0, 50, 5, SOFT, m.explain.get(en));
+            let explain_y = s.para(x + 16.0, yy + 26.0, 13.5, 19.0, 44, 3, TEXT, m.options[m.answer as usize].get(en)) + 6.0;
+            let max_lines = ((by - 12.0 - explain_y) / 17.0).floor().max(4.0) as usize;
+            s.para(x + 16.0, explain_y, 12.0, 17.0, 50, max_lines, SOFT, m.explain.get(en));
             s.button(x + 16.0, by, w - 32.0, 46.0, if en { "Back to mining" } else { "Seguir minando" }, "ms:close", if right { Btn::Go } else { Btn::Plain });
         }
     }
@@ -578,7 +579,7 @@ pub fn luck_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
             s.para(x + 26.0, yy + 18.0, 11.5, 16.0, 44, 2, SOFT, &g.s.luck_reason);
             yy += 64.0;
         } else {
-            yy += 12.0;
+            yy += 6.0;
         }
         s.text(
             x + 16.0,
@@ -594,10 +595,25 @@ pub fn luck_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
                 format!("UN SOLO INTENTO · +{:.0} % DE POTENCIA PERMANENTE SI ACIERTAS", LUCK_QUIZ_BONUS * 100.0)
             },
         );
-        yy = s.para(x + 16.0, yy + 26.0, 14.5, 20.0, 42, 6, TEXT, q.q.get(en)) + 12.0;
+        yy = s.para(x + 16.0, yy + 26.0, 14.5, 20.0, 42, 6, TEXT, q.q.get(en)) + 10.0;
+        let opt_heights: Vec<f32> = q
+            .options
+            .iter()
+            .map(|o| {
+                let n = wrap(o.get(en), 40).len();
+                if n > 2 { 70.0 } else if n > 1 { 58.0 } else { 46.0 }
+            })
+            .collect();
+        let total_opt_h: f32 = opt_heights.iter().sum();
+        let opt_limit = if review { by - 8.0 } else { y + ph - 12.0 };
+        let gap = if yy + total_opt_h + 20.0 > opt_limit {
+            ((opt_limit - yy - total_opt_h) / 2.0).clamp(4.0, 10.0)
+        } else {
+            10.0
+        };
         for (i, o) in q.options.iter().enumerate() {
             let lines = wrap(o.get(en), 40);
-            let bh = if lines.len() > 2 { 70.0 } else if lines.len() > 1 { 58.0 } else { 46.0 };
+            let bh = opt_heights[i];
             s.rect(x + 16.0, yy, w - 32.0, bh, 8.0, PANEL2);
             s.stroke_rect(x + 16.5, yy + 0.5, w - 33.0, bh - 1.0, 8.0, 1.0, "#32466A");
             s.rect(x + 26.0, yy + bh / 2.0 - 11.0, 22.0, 22.0, 5.0, AMBER_D);
@@ -608,7 +624,7 @@ pub fn luck_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
                 s.text_w(x + 58.0, ly, 13.0, 1, TEXT, l, w - 84.0);
             }
             s.hit_named(x + 16.0, yy, w - 32.0, bh, &format!("luck:a:{i}"), &format!("{}. {}", ["A", "B", "C"][i], o.get(en)));
-            yy += bh + 10.0;
+            yy += bh + gap;
         }
         if review {
             s.button(x + 16.0, by, w - 32.0, 44.0, if en { "Close" } else { "Cerrar" }, "luck:close", Btn::Plain);
@@ -616,23 +632,23 @@ pub fn luck_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
     } else {
         let right = g.luck_choice == Some(q.answer);
         let k = if g.p.reduced { 1.0 } else { ease_out_back((ms as f32 / 350.0).min(1.0)) };
-        let cy = y + 146.0;
+        let cy = y + 104.0;
         let col = if right { GREEN } else { RED };
         s.push(W / 2.0, cy, 0.0, k.max(0.01));
-        s.dot(0.0, 0.0, 44.0, &alpha(col, 0.15));
-        s.ring(0.0, 0.0, 44.0, 3.0, col);
-        s.icon(if right { Icon::Check } else { Icon::Cross }, 0.0, 0.0, 44.0, col);
+        s.dot(0.0, 0.0, 36.0, &alpha(col, 0.15));
+        s.ring(0.0, 0.0, 36.0, 3.0, col);
+        s.icon(if right { Icon::Check } else { Icon::Cross }, 0.0, 0.0, 36.0, col);
         s.pop();
         if right && !g.p.reduced {
             for i in 0..18u32 {
                 let a = i as f32 / 18.0 * std::f32::consts::TAU;
-                let d = 50.0 + ease_out((ms as f32 / 900.0).min(1.0)) * 70.0;
+                let d = 42.0 + ease_out((ms as f32 / 900.0).min(1.0)) * 66.0;
                 s.dot(W / 2.0 + a.cos() * d, cy + a.sin() * d, 3.0, &alpha(GREEN, (1.0 - ms as f32 / 900.0).max(0.0)));
             }
         }
         let head = if right { if en { "Correct!" } else { "¡Correcto!" } } else if en { "Not this time" } else { "Esta vez no" };
-        s.text(W / 2.0, cy + 84.0, 22.0, 3, col, head);
-        let mut yy = cy + 112.0;
+        s.text(W / 2.0, cy + 62.0, 22.0, 3, col, head);
+        let mut yy = cy + 86.0;
         if right && !review {
             s.rect(x + 40.0, yy, w - 80.0, 50.0, 8.0, GREEN_D);
             s.stroke_rect(x + 40.5, yy + 0.5, w - 81.0, 49.0, 8.0, 1.0, GREEN);
@@ -654,8 +670,9 @@ pub fn luck_modal(g: &mut Game, s: &mut Scene, h: f32, now: i64) {
             yy += 66.0;
         }
         s.text(x + 16.0, yy + 6.0, 9.5, 2, CYAN, if en { "THE ANSWER" } else { "LA RESPUESTA" });
-        yy = s.para(x + 16.0, yy + 26.0, 13.5, 19.0, 44, 3, TEXT, q.options[q.answer as usize].get(en)) + 6.0;
-        s.para(x + 16.0, yy, 12.0, 17.0, 50, 5, SOFT, q.explain.get(en));
+        let explain_y = s.para(x + 16.0, yy + 26.0, 13.5, 19.0, 44, 3, TEXT, q.options[q.answer as usize].get(en)) + 6.0;
+        let max_lines = ((by - 12.0 - explain_y) / 17.0).floor().max(4.0) as usize;
+        s.para(x + 16.0, explain_y, 12.0, 17.0, 50, max_lines, SOFT, q.explain.get(en));
         s.button(x + 16.0, by, w - 32.0, 46.0, if en { "Back to mining" } else { "Seguir minando" }, "luck:close", if right { Btn::Go } else { Btn::Plain });
     }
 }

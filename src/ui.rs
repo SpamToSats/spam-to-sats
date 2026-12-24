@@ -143,7 +143,7 @@ pub fn render_viewport(g: &mut Game, w: f32, h: f32, now: i64, vo_ms: i64) -> Ve
         s.pop();
     }
     let mut modal = Scene::new();
-    let mh = if wide { h.max(680.0) } else { h };
+    let mh = h.max(680.0);
     // Modal layers capture all input.
     if g.away.is_some() {
         modal.hits.clear();
@@ -332,20 +332,20 @@ fn header(g: &mut Game, s: &mut Scene, now: i64) {
     let cx = if e.kind == Kind::Main { W - cw - 58.0 } else { W - cw - 12.0 };
     s.rect(cx, 11.0, cw, 36.0, 7.0, if pulse { "#2A2410" } else { "#0C1420" });
     s.stroke_rect(cx + 0.5, 11.5, cw - 1.0, 35.0, 7.0, 1.0, &alpha(col, if pulse { 0.95 } else { 0.35 }));
+    let waiting = if e.kind == Kind::Main { g.immature_total() } else { 0 };
     if e.kind == Kind::Main {
         s.coin(cx + 12.0, 21.0, 6.5);
-        s.text(cx + 22.0, 24.0, 7.5, 2, DIM, &label);
+        if waiting == 0 {
+            s.text(cx + 22.0, 24.0, 7.5, 2, DIM, &label);
+        }
     } else {
         s.text(cx + 7.0, 22.0, 7.5, 2, DIM, &label);
     }
     s.text_w(cx + cw - 7.0, 42.0, 23.0, 11, col, &value, cw - 14.0);
-    if e.kind == Kind::Main {
+    if waiting > 0 {
         // What has been mined and cannot be spent yet, right by the balance.
-        let waiting = g.immature_total();
-        if waiting > 0 {
-            s.text_w(cx + cw - 7.0, 24.0, 7.5, 7, AMBER, &format!("+{} {}", short_btc(waiting, en), if en { "MATURING" } else { "MADURAN" }), cw - 46.0);
-            s.hit_named(cx, 6.0, cw, 46.0, "mature:open", if en { "Maturing rewards" } else { "Recompensas madurando" });
-        }
+        s.text_w(cx + cw - 7.0, 24.0, 7.5, 7, AMBER, &format!("+{} {}", short_btc(waiting, en), if en { "MATURING" } else { "MADURAN" }), cw - 26.0);
+        s.hit_named(cx, 6.0, cw, 46.0, "mature:open", if en { "Maturing rewards" } else { "Recompensas madurando" });
     }
     if e.kind == Kind::Main {
         let sp = g.speed();
@@ -843,9 +843,6 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         }
         return String::new();
     }
-    if g.overlay_max_scroll > 0.0 {
-        g.overlay_scroll = 0.0;
-    }
     match id {
         "atk:hashrate" => {
             g.attack.slider_width = None;
@@ -875,17 +872,22 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         }
         "era_card_ok" => {
             g.era_card_seen = true;
+            g.overlay_scroll = 0.0;
             g.goal_flash = now;
             "click".into()
         }
         #[cfg(not(feature = "no_donations"))]
         "donate" => {
             g.donate_open = !DONATION_BTC.is_empty();
+            if g.donate_open {
+                g.overlay_scroll = 0.0;
+            }
             "click".into()
         }
         #[cfg(not(feature = "no_donations"))]
         "donate:ok" => {
             g.donate_open = false;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         #[cfg(not(feature = "no_donations"))]
@@ -894,30 +896,37 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         "donate:pay" => format!("url:bitcoin:{DONATION_BTC}"),
         "mature:open" => {
             g.mature_open = true;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "mature:ok" => {
             g.mature_open = false;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "halving_ok" => {
             g.halving_card = None;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "away_ok" => {
             g.away = None;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "clock:open" => {
             g.clock_open = true;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "clock:close" => {
             g.clock_open = false;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "node:later" => {
             g.node_box_hidden = true;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "notify_test" => {
@@ -926,6 +935,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         }
         "blk:close" => {
             g.block_info = None;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "tab:mine" => nav_to(g, Page::Mine),
@@ -939,19 +949,25 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         "achievements" => nav_to(g, Page::Achievements),
         "films" => nav_to(g, Page::Films),
         "settings" => nav_to(g, Page::Settings),
-        "eralog" => nav_to(g, Page::Era),
+        "eralog" => {
+            g.overlay_scroll = 0.0;
+            nav_to(g, Page::Era)
+        }
         "glossary" => nav_to(g, Page::Glossary),
         "ms:next" => {
             g.ms_phase = 1;
             g.ms_at = now;
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "ms:close" => {
             g.ms_close(now);
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "luck:close" => {
             g.luck_close(now);
+            g.overlay_scroll = 0.0;
             "click".into()
         }
         "stats" => nav_to(g, Page::Stats),
@@ -997,6 +1013,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             let n = g.restart_all(now);
             if n > 0 {
                 g.buy_flash = now;
+                g.overlay_scroll = 0.0;
                 g.toast(g.t("Todo en marcha otra vez.", "Everything is running again."), now, 1);
                 g.save(now);
             }
@@ -1025,7 +1042,13 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             if r.is_empty() { "buy".into() } else { r }
         }
         "tamper" => ok(g.tamper(now), "buy"),
-        "lab:home" => ok(g.return_home(now), "era"),
+        "lab:home" => {
+            let done = g.return_home(now);
+            if done {
+                g.overlay_scroll = 0.0;
+            }
+            ok(done, "era")
+        }
         "tempo:0" | "tempo:1" | "tempo:2" | "tempo:3" => ok(g.tempo_set(id.as_bytes()[6] - b'0'), "click"),
         "chain:left" => ok(g.chain_scroll(-1), "click"),
         "chain:right" => ok(g.chain_scroll(1), "click"),
@@ -1089,6 +1112,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             g.save_prefs();
             g.page = Page::Mine;
             g.scroll = 0.0;
+            g.overlay_scroll = 0.0;
             g.save(now);
             crate::cinema::open(g, "postage", now)
         }
@@ -1112,7 +1136,13 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
         }
         "exploit:up" => g.exploit_step(true).into(),
         "exploit:down" => g.exploit_step(false).into(),
-        "exploit:send" => ok(g.exploit_send(now), "reward"),
+        "exploit:send" => {
+            let sent = g.exploit_send(now);
+            if sent {
+                g.overlay_scroll = 0.0;
+            }
+            ok(sent, "reward")
+        }
         "exploit:next" => {
             // A first touch during the animation shows the end of it.
             if g.exploit.phase == 1 && now - g.exploit.at < 7600 && !g.p.reduced {
@@ -1120,11 +1150,13 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             } else {
                 g.exploit.phase = 2;
                 g.exploit.at = now;
+                g.overlay_scroll = 0.0;
             }
             "click".into()
         }
         "exploit:done" => {
             g.exploit_finish(now);
+            g.overlay_scroll = 0.0;
             "buy".into()
         }
         "staking" => nav_to(g, Page::Stake),
@@ -1218,9 +1250,19 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             } else if let Some(c) = id.strip_prefix("replay:").and_then(|v| v.parse::<u8>().ok()) {
                 ok(g.replay_answer(c, now), "reward")
             } else if let Some(c) = id.strip_prefix("ms:a:").and_then(|v| v.parse::<u8>().ok()) {
-                ok(g.ms_answer(c, now), "reward")
+                let before = g.ms_phase;
+                let right = g.ms_answer(c, now);
+                if g.ms_phase != before {
+                    g.overlay_scroll = 0.0;
+                }
+                ok(right, "reward")
             } else if let Some(c) = id.strip_prefix("luck:a:").and_then(|v| v.parse::<u8>().ok()) {
-                ok(g.luck_answer(c, now), "reward")
+                let before = g.luck_phase;
+                let right = g.luck_answer(c, now);
+                if g.luck_phase != before {
+                    g.overlay_scroll = 0.0;
+                }
+                ok(right, "reward")
             } else if let Some(i) = id.strip_prefix("luckview:").and_then(|v| v.parse::<usize>().ok()) {
                 if i < LUCK_QUIZ.len() {
                     g.luck_review = Some(i);
@@ -1228,6 +1270,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
                     g.luck_choice = None;
                     g.luck_at = now;
                     g.page = Page::Mine;
+                    g.overlay_scroll = 0.0;
                 }
                 "click".into()
             } else if let Some(i) = id.strip_prefix("msview:").and_then(|v| v.parse::<usize>().ok()) {
@@ -1237,6 +1280,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
                     g.ms_choice = None;
                     g.ms_at = now;
                     g.page = Page::Mine;
+                    g.overlay_scroll = 0.0;
                 }
                 "click".into()
             } else if let Some((n, c)) = id.strip_prefix("quiz:").and_then(|v| v.split_once(':')).and_then(|(n, c)| Some((n.parse::<usize>().ok()?, c.parse::<u8>().ok()?))) {
@@ -1246,10 +1290,12 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
             } else if let Some(h) = id.strip_prefix("blk:").and_then(|v| v.parse::<u64>().ok()) {
                 g.block_info = Some((false, h, now));
                 g.block_viewed_at = now;
+                g.overlay_scroll = 0.0;
                 "click".into()
             } else if let Some(i) = id.strip_prefix("toy:").and_then(|v| v.parse::<u64>().ok()) {
                 g.block_info = Some((true, i, now));
                 g.block_viewed_at = now;
+                g.overlay_scroll = 0.0;
                 "click".into()
             } else if let Some(f) = id.strip_prefix("filmskip:") {
                 // Not now: it stays in More → Cinema.
@@ -1259,6 +1305,7 @@ pub fn press(g: &mut Game, x: f32, y: f32, now: i64) -> String {
                 }
                 "click".into()
             } else if let Some(f) = id.strip_prefix("film:") {
+                g.overlay_scroll = 0.0;
                 crate::cinema::open(g, f, now)
             } else if let Some(i) = id.strip_prefix("src:go:").and_then(|v| v.parse::<i64>().ok()) {
                 let moved = g.src_go(i);
@@ -1320,17 +1367,21 @@ pub fn back(g: &mut Game, now: i64) -> (bool, String) {
     }
     if g.donate_open {
         g.donate_open = false;
+        g.overlay_scroll = 0.0;
         return (true, String::new());
     }
     if g.mature_open {
         g.mature_open = false;
+        g.overlay_scroll = 0.0;
         return (true, String::new());
     }
     if g.clock_open {
         g.clock_open = false;
+        g.overlay_scroll = 0.0;
         return (true, String::new());
     }
     if g.block_info.take().is_some() {
+        g.overlay_scroll = 0.0;
         return (true, String::new());
     }
     if g.page == Page::Cinema {
@@ -1339,10 +1390,39 @@ pub fn back(g: &mut Game, now: i64) -> (bool, String) {
     }
     if g.away.is_some() {
         g.away = None;
+        g.overlay_scroll = 0.0;
+        return (true, String::new());
+    }
+    if node_box_shown(g) {
+        g.node_box_hidden = true;
+        g.overlay_scroll = 0.0;
+        return (true, String::new());
+    }
+    if g.away.is_none()
+        && g.era_card_seen
+        && g.page != Page::Cinema
+        && !exploit_shown(g)
+        && g.ms_current().is_none()
+        && g.halving_card.is_none()
+    {
+        if let Some((_, rev)) = g.luck_current() {
+            if rev || g.luck_phase != 0 {
+                g.luck_close(now);
+                g.overlay_scroll = 0.0;
+                return (true, String::new());
+            } else {
+                return (g.page != Page::Mine, String::new());
+            }
+        }
+    }
+    if g.halving_card.is_some() && g.page == Page::Mine && g.away.is_none() && g.era_card_seen && g.ms_current().is_none() {
+        g.halving_card = None;
+        g.overlay_scroll = 0.0;
         return (true, String::new());
     }
     if g.page == Page::Mine && g.ms_current().is_some() && g.ms_phase != 1 {
         g.ms_close(now);
+        g.overlay_scroll = 0.0;
         return (true, String::new());
     }
     g.scroll = 0.0;
