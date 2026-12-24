@@ -1,0 +1,1 @@
+Nuevo icono de la app (sello Hashcash) y mejoras visuales en la interfaz.

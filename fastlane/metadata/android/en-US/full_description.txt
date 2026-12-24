@@ -1,0 +1,21 @@
+Spam to Sats is an educational incremental game that tells the story of Bitcoin from the inside, using its own rules. From Hashcash in 1997 to the end of 2026.
+
+You start by stamping emails by hand to stop spam. You chain the stamps into blocks, break the chain by making your computer too fast, choose ten minutes, and then mine the real history: the 2010 overflow bug, the first pools, Satoshi stepping away, FPGAs and ASICs, four halvings, the 2013 fork, the block size war, Taproot, inscriptions and runes.
+
+WHAT'S INSIDE
+• 21 chapters and 45 short narrated videos.
+• An encyclopedia of 62 concepts with real code, from Bitcoin v0.1.5 to Bitcoin Core, and 15 annotated source code entries.
+• Quizzes, achievements and a 51% attack lab.
+• Proof of work at game scale: automatic mining checks real SHA-256d hashes against an easy target. Difficulty retargets every 2,016 blocks, rewards mature after 100 and the subsidy halves every 210,000.
+• Real history: milestones sit at real blocks with real figures, and every chapter lists its sources.
+
+NO CATCH
+• No ads, no in-app purchases and no accounts.
+• Works offline: the app has no internet permission.
+• Collects no data. Your save stays on your device.
+• Open source under the MIT license.
+
+IMPORTANT
+Spam to Sats is a simulation for learning. It does not mine, hold or move bitcoin or any other real cryptocurrency, it never asks for keys or wallets, and in-game bitcoin has no value and cannot be redeemed. Nothing in it is financial advice.
+
+Bilingual narration (English and Spanish) with subtitles following the interface language.
