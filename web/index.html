@@ -4,13 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#05070b">
-<title>Spam to Sats</title>
+<title>Spam to Sats — Free Open-Source Bitcoin Idle Game (Hashcash to Taproot)</title>
 <link rel="icon" type="image/png" sizes="96x96" href="favicon.png">
-<meta name="description" content="A playable history of Bitcoin, from anti-spam email stamps to proof of work, mining and consensus. A free incremental game with a complete technical campaign.">
+<link rel="canonical" href="https://spamtosats.com/">
+<meta name="description" content="Spam to Sats is a free open-source Bitcoin idle game that teaches how Bitcoin actually works (Hashcash, SHA-1, SHA-256d, Proof of Work, consensus, coinbase maturity, halving, difficulty). No ads, no wallet, runs offline in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://spamtosats.com/">
+<meta property="og:title" content="Spam to Sats — Free Open-Source Bitcoin Idle Game">
+<meta property="og:description" content="Free open-source Bitcoin idle game that teaches how Bitcoin actually works (Hashcash, SHA-1, SHA-256d, Proof of Work, consensus, coinbase maturity, halving, difficulty).">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Spam to Sats — Free Open-Source Bitcoin Idle Game">
+<meta name="twitter:description" content="Free open-source Bitcoin idle game that teaches how Bitcoin actually works: Hashcash, SHA-1, SHA-256d, Proof of Work, consensus, coinbase maturity, halving, difficulty.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Spam to Sats",
+  "url": "https://spamtosats.com/",
+  "description": "A free open-source Bitcoin idle game that teaches how Bitcoin actually works (Hashcash, SHA-1, SHA-256d, Proof of Work, consensus, coinbase maturity, halving, difficulty).",
+  "genre": ["Incremental game", "Idle game", "Educational game"],
+  "gamePlatform": ["Web Browser", "Android"],
+  "operatingSystem": ["Web", "Android 8+"],
+  "applicationCategory": "Game",
+  "inLanguage": ["en", "es"],
+  "isAccessibleForFree": true,
+  "license": "https://opensource.org/licenses/MIT",
+  "codeRepository": "https://github.com/SpamToSats/spam-to-sats",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
 <style>html,body{margin:0;height:100%;background:#05070b;overflow:hidden;overscroll-behavior:none}canvas{display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}</style>
 </head>
 <body>
 <canvas id="atlas" aria-label="Spam to Sats"></canvas>
+<noscript>
+  <main style="max-width:680px;margin:2rem auto;padding:0 1rem;color:#e6edf3;font-family:system-ui,sans-serif;line-height:1.6">
+    <h1>Spam to Sats</h1>
+    <p><strong>Free open-source Bitcoin idle game that teaches how Bitcoin actually works</strong> (Hashcash, SHA-1, SHA-256d, Proof of Work, consensus, coinbase maturity, halving, difficulty). No ads, no wallet, no network required — everything runs locally in your browser or on Android.</p>
+    <p>Play through 21 chapters from Hashcash (1997) to Taproot, inscriptions and 2026, with 45 narrated short films, a 62-concept encyclopedia, and a 51% attack lab. Available in English and Spanish.</p>
+    <p>Enable JavaScript to play, or visit the <a href="https://github.com/SpamToSats/spam-to-sats" style="color:#f7931a">source code and Android APK on GitHub</a>.</p>
+  </main>
+</noscript>
 <script>window.ATLAS = { wasm: ['hash_atlas.wasm'], fonts: 'fonts/', media: 'media/', vo: 'vo/' };</script>
 <script src="atlas.js"></script>
 </body>

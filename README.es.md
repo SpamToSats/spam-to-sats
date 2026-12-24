@@ -2,7 +2,15 @@
 
 **La historia de Bitcoin jugada desde dentro: del correo basura a la prueba de trabajo, la minería y el consenso.**
 
+![Spam to Sats — De Hashcash a Bitcoin: la historia de la minería, jugada](docs/screenshots/banner.png)
+
 Un juego incremental con una campaña técnica: aprende por qué funciona el protocolo usando sus reglas, desde Hashcash en 1997 hasta el final de 2026.
+
+<p align="center">
+  <img src="docs/screenshots/hashcash-mailroom.png" alt="Sellado de correos con Hashcash" width="240" />
+  <img src="docs/screenshots/mining-blocks.png" alt="Minería de bloques con visualización real de SHA-256d" width="240" />
+  <img src="docs/screenshots/network-telemetry.png" alt="Telemetría de red, dificultad y hashrate" width="240" />
+</p>
 
 Empiezas sellando correos a mano, encadenas los sellos en bloques, rompes la cadena por hacer tu ordenador demasiado rápido, eliges los diez minutos, y después minas la historia real: el fallo del desbordamiento de 2010, los primeros pools, la marcha de Satoshi, las FPGA y los ASIC, cuatro halvings, la bifurcación de 2013, la guerra del tamaño del bloque, Taproot, las inscripciones y las runas, y el final de 2026.
 

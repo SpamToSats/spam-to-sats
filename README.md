@@ -2,7 +2,15 @@
 
 **A playable history of Bitcoin, from anti-spam email stamps to proof of work, mining and consensus.**
 
+![Spam to Sats — From Hashcash to Bitcoin: the history of mining, played](docs/screenshots/banner.png)
+
 An incremental game with a technical campaign: learn why the protocol works by using its rules, from Hashcash in 1997 to the end of 2026.
+
+<p align="center">
+  <img src="docs/screenshots/hashcash-mailroom.png" alt="Hashcash email stamping gameplay" width="240" />
+  <img src="docs/screenshots/mining-blocks.png" alt="Mining blocks with live SHA-256d target visualization" width="240" />
+  <img src="docs/screenshots/network-telemetry.png" alt="Network difficulty, hashrate and node telemetry" width="240" />
+</p>
 
 You start by stamping emails by hand, chain the stamps into blocks, break the chain by making your computer too fast, choose the ten-minute interval, and then mine the real timeline: the 2010 overflow bug, the first pools, Satoshi leaving, FPGAs and ASICs, four halvings, the 2013 fork, the block size war, Taproot, inscriptions and runes, and the end of 2026.
 
