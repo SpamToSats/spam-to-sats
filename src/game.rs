@@ -3784,29 +3784,14 @@ impl Game {
                 self.last_hash = hash;
                 self.manual_pending += 1.0;
                 if self.kind() == Kind::Main {
-                    if now < self.thermal_until {
-                        self.overclock = 0.0;
-                        self.overclock_heat = ((self.thermal_until - now) as f64 / 5000.0).clamp(0.0, 1.0);
-                    } else {
-                        let cap = self.overclock_cap();
-                        let push = self.perk_mult(|p| if let crate::perks::Perk::Tap(x) = p { Some(x) } else { None });
-                        self.overclock = (self.overclock + 0.012 * push).min(cap);
-                        // Pushing relentlessly above 80% of cap builds rack heat for a thermal turbo boost;
-                        // hitting 100% heat triggers a 5-second thermal cooldown.
-                        if self.overclock >= cap * 0.80 {
-                            self.overclock_heat = (self.overclock_heat + 0.055).min(1.0);
-                            if self.overclock_heat >= 1.0 {
-                                self.overclock = 0.0;
-                                self.overclock_heat = 0.0;
-                                self.thermal_until = now + 5000;
-                                if !self.p.reduced {
-                                    self.fx.push(Fx::new(FxKind::Shake, now, 320));
-                                }
-                                let msg = self.t("Protección térmica: enfriando rack 5 s", "Thermal protection: cooling rack 5 s");
-                                self.toast(msg, now, 2);
-                            }
-                        }
+                    let cap = self.overclock_cap();
+                    let push = self.perk_mult(|p| if let crate::perks::Perk::Tap(x) = p { Some(x) } else { None });
+                    self.overclock = (self.overclock + 0.012 * push).min(cap);
+                    // Pushing above 80% of cap builds thermal turbo boost with no cooldown penalty.
+                    if self.overclock >= cap * 0.80 {
+                        self.overclock_heat = (self.overclock_heat + 0.055).min(1.0);
                     }
+                    self.thermal_until = 0;
                 }
             }
         }

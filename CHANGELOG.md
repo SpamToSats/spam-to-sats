@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.19] - 2026-12-25
+
+### Changed
+- **Removed manual overclock thermal cooldown**: Tapping continuously on mainnet chapters no longer resets overclock to `0%` or triggers the 5-second thermal protection lockout. Overclock and the thermal turbo boost cap cleanly at their maximum so you can tap freely.
+
 ## [1.0.18] - 2026-12-23
 
 ### Changed

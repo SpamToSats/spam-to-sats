@@ -54,7 +54,7 @@ fn manual_hashes_record_best_leading_zeros_and_persist() {
 }
 
 #[test]
-fn thermal_overclock_boosts_and_cools_on_overheat() {
+fn thermal_overclock_boosts_without_cooldown_lockout() {
     let mut g = fresh("thermal_oc", "en");
     // Enter first mainnet era (genesis) with one PC.
     g.s.era = 5;
@@ -63,7 +63,6 @@ fn thermal_overclock_boosts_and_cools_on_overheat() {
     let base_rate = g.my_rate();
     assert!(base_rate > 0.0);
     let mut saw_heat = false;
-    let mut saw_cooldown = false;
     for i in 0..80 {
         let now = T + i * 25;
         g.tap(195.0, 620.0, now);
@@ -71,14 +70,11 @@ fn thermal_overclock_boosts_and_cools_on_overheat() {
             saw_heat = true;
             assert!(g.my_rate() > base_rate * (1.0 + g.overclock), "thermal boost adds above normal overclock");
         }
-        if g.thermal_until > now {
-            saw_cooldown = true;
-            assert_eq!(g.overclock, 0.0);
-            break;
-        }
+        assert_eq!(g.thermal_until, 0, "sustained tapping never triggers thermal cooldown");
     }
     assert!(saw_heat, "sustained peak taps build thermal heat");
-    assert!(saw_cooldown, "overheating triggers a brief thermal cooldown");
+    assert_eq!(g.overclock, g.overclock_cap(), "overclock stays at cap under sustained tapping");
+    assert_eq!(g.overclock_heat, 1.0, "thermal boost caps cleanly at 1.0 without resetting");
     let _ = std::fs::remove_dir_all(&g.dir);
 }
 

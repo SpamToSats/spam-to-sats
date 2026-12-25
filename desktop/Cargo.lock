@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "hash_atlas"
-version = "1.0.18"
+version = "1.0.19"
 dependencies = [
  "atlas_core",
  "jni 0.21.1",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "spam-to-sats"
-version = "1.0.18"
+version = "1.0.19"
 dependencies = [
  "ab_glyph",
  "arboard",

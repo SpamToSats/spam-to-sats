@@ -1,6 +1,6 @@
 [package]
 name = "spam-to-sats"
-version = "1.0.18"
+version = "1.0.19"
 edition = "2021"
 license = "MIT"
 description = "Spam to Sats standalone desktop application (Linux and Windows)"

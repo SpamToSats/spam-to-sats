@@ -103,8 +103,8 @@ Para actualizar una instalación existente, la carpeta `ATLAS_KEYDIR` debe conte
 Comprobar e instalar la APK generada:
 
 ```sh
-java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.18.apk
-adb install -r out/Spam-to-Sats-1.0.18.apk
+java -jar "$ATLAS_APKSIGNER" verify --verbose --print-certs out/Spam-to-Sats-1.0.19.apk
+adb install -r out/Spam-to-Sats-1.0.19.apk
 ```
 
 `adb` es opcional; también puedes copiar la APK al teléfono y abrirla allí. Cambia el nombre del archivo en esos comandos si has cambiado `versionName`.
