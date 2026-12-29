@@ -29,6 +29,15 @@ class JavaBuildTest(unittest.TestCase):
                 self.assertEqual(marker.exists(), status == 0)
                 self.assertIn(f"javac-status-{status}", result.stderr)
 
+    def test_music_asset_kept_uncompressed_in_apk_aab_and_complete_pack(self):
+        root = Path(__file__).resolve().parents[1]
+        build_sh = (root / "build.sh").read_text()
+        bundle_sh = (root / "bundle.sh").read_text()
+        inscribe_py = (root / "tools/inscribe_pack.py").read_text()
+        self.assertIn("-0 m4a", build_sh)
+        self.assertIn('"assets/**/*.m4a"', bundle_sh)
+        self.assertIn('".m4a": "audio/mp4"', inscribe_py)
+
 
 if __name__ == "__main__":
     unittest.main()

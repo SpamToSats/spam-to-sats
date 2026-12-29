@@ -35,13 +35,31 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let mime = Self.types[file.pathExtension.lowercased()] ?? "application/octet-stream"
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+        var status = 200
+        var body = data
+        var headers: [String: String] = [
             "Content-Type": mime,
-            "Content-Length": String(data.count),
+            "Accept-Ranges": "bytes",
+            "Access-Control-Allow-Origin": "*",
             "Cache-Control": "no-cache",
-        ])!
+        ]
+        if let range = task.request.value(forHTTPHeaderField: "Range"),
+           range.hasPrefix("bytes="), !data.isEmpty {
+            let parts = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+            if let first = parts.first, let start = Int(first), start >= 0, start < data.count {
+                let end = (parts.count > 1 && !parts[1].isEmpty ? Int(parts[1]) : nil)
+                    .map { min($0, data.count - 1) } ?? (data.count - 1)
+                if end >= start {
+                    status = 206
+                    body = data.subdata(in: start..<(end + 1))
+                    headers["Content-Range"] = "bytes \(start)-\(end)/\(data.count)"
+                }
+            }
+        }
+        headers["Content-Length"] = String(body.count)
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         task.didReceive(response)
-        task.didReceive(data)
+        task.didReceive(body)
         task.didFinish()
     }
 

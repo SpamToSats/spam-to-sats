@@ -39,9 +39,9 @@ mv "$B/base/AndroidManifest.xml" "$B/base/manifest/"
 cp "$OUT/stage/dex/classes.dex" "$B/base/dex/"
 cp target/aarch64-linux-android/release/libhash_atlas.so "$B/base/lib/arm64-v8a/"
 (cd "$B/base" && zip -qr ../base.zip .)
-# Sounds and narration are opened straight from the package: keep them uncompressed.
+# Sounds, music and narration are opened straight from the package: keep them uncompressed.
 cat > "$B/BundleConfig.json" <<'EOF'
-{"compression": {"uncompressedGlob": ["assets/**/*.ogg", "assets/**/*.wav"]}}
+{"compression": {"uncompressedGlob": ["assets/**/*.ogg", "assets/**/*.wav", "assets/**/*.m4a"]}}
 EOF
 
 echo "== bundle 3/3 build and sign"

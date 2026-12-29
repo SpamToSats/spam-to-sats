@@ -182,18 +182,27 @@
   var blocked = null;
   var VOL = { tap: 0.22, reward: 0.5, buy: 0.35, click: 0.25, deny: 0.22, era: 0.45 };
   var JITTER = { tap: 0.05, click: 0.04, buy: 0.03, reward: 0.02 };
+  function resumeAudioContext() {
+    if (actx && actx.state !== 'running' && actx.state !== 'closed') {
+      var r = actx.resume();
+      if (r && r.catch) r.catch(function () {});
+    }
+  }
   function audio() {
     if (!actx && cfg.media && (window.AudioContext || window.webkitAudioContext)) {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      Object.keys(VOL).forEach(function (n) {
-        fetch(cfg.media + n + '.wav').then(function (r) { return r.arrayBuffer(); })
-          .then(function (b) { return actx.decodeAudioData(b); })
-          .then(function (b) { buffers[n] = b; }).catch(function () {});
-      });
+      try {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        Object.keys(VOL).forEach(function (n) {
+          fetch(cfg.media + n + '.wav').then(function (r) { return r.arrayBuffer(); })
+            .then(function (b) { return actx.decodeAudioData(b); })
+            .then(function (b) { buffers[n] = b; }).catch(function () {});
+        });
+      } catch (x) { actx = null; }
     }
-    if (actx && actx.state === 'suspended') actx.resume();
+    resumeAudioContext();
     touched = true;
     unblockVoice();
+    unblockMusic();
   }
   function playVoice(v, from) {
     var p = v.play();
@@ -215,36 +224,116 @@
     try { b.v.currentTime = t; } catch (x) {}
     playVoice(b.v, t);
   }
-  ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (t) {
-    document.addEventListener(t, function () { if (blocked) audio(); }, true);
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (t) {
+    document.addEventListener(t, function () {
+      if (!touched || blocked || musicBlocked || (actx && actx.state !== 'running')) audio();
+    }, true);
   });
   // ---- Background music: one looping track, as loud as the game says.
-  // It goes through a gain node where there is one, because an iPhone
-  // ignores the volume of an audio element.
-  var music = null, musicGain = null, musicVol = 0, musicAt = 0, touched = false;
+  // Decoded into Web Audio where available so iOS/Safari can start it after
+  // long films without a fresh gesture, loop without gaps and control volume.
+  var music = null, musicGain = null, musicBuf = null, musicSrc = null, musicLoading = false;
+  var musicOffset = 0, musicStartedAt = 0, musicErrors = 0, musicRetryAt = 0, musicDead = false, musicBlocked = false;
+  var musicVol = 0, musicAt = 0, touched = false;
+  function musicUrl() {
+    var rel = cfg.media + 'music.m4a';
+    return cfg.assets && cfg.assets[rel] ? cfg.assets[rel] : rel;
+  }
+  function stopMusicSrc() {
+    if (!musicSrc) return;
+    if (musicBuf && musicBuf.duration > 0 && actx) {
+      musicOffset = (musicOffset + Math.max(0, actx.currentTime - musicStartedAt)) % musicBuf.duration;
+    }
+    try { musicSrc.stop(); } catch (x) {}
+    try { musicSrc.disconnect(); } catch (x) {}
+    musicSrc = null;
+  }
+  function pauseMusic() {
+    musicVol = 0;
+    stopMusicSrc();
+    if (music && !music.paused) music.pause();
+  }
+  function unblockMusic() {
+    if (!musicBlocked || !music || document.hidden) return;
+    if (!(cfg.media && ex && ex.ha_music && ex.ha_music() > 0)) return;
+    var p = music.play();
+    if (p && p.then) p.then(function () { musicBlocked = false; }, function () {});
+    else musicBlocked = false;
+  }
+  function initMusicElement() {
+    if (music || musicDead) return;
+    var url = musicUrl(), el = new Audio(url);
+    el.loop = true; el.preload = 'auto';
+    el.onplaying = function () { if (music === el) { musicErrors = 0; musicBlocked = false; } };
+    el.onerror = function () {
+      if (music !== el) return;
+      music = null; musicGain = null; musicBlocked = false;
+      if (++musicErrors >= 5) musicDead = true;
+      else musicRetryAt = Date.now() + 3000;
+    };
+    musicGain = null;
+    if (actx && actx.createMediaElementSource && url.indexOf('data:') !== 0 && (!window.location || /^https?:$/.test(window.location.protocol))) {
+      try {
+        musicGain = actx.createGain(); musicGain.gain.value = 0;
+        actx.createMediaElementSource(el).connect(musicGain); musicGain.connect(actx.destination);
+      } catch (x) { musicGain = null; }
+    }
+    if (!musicGain) el.volume = 0;
+    music = el;
+  }
   function musicTick() {
     var now = Date.now();
     if (now - musicAt < 100) return;
     musicAt = now;
     var want = cfg.media && ex.ha_music && touched && !document.hidden ? ex.ha_music() / 100 : 0;
-    if (!music) {
-      if (want <= 0) return;
-      music = new Audio(cfg.assets && cfg.assets[cfg.media + 'music.m4a'] || cfg.media + 'music.m4a');
-      music.loop = true; music.preload = 'auto';
-      music.onerror = function () { music = { dead: true }; };
-      if (actx && actx.createMediaElementSource) {
-        try {
-          musicGain = actx.createGain(); musicGain.gain.value = 0;
-          actx.createMediaElementSource(music).connect(musicGain); musicGain.connect(actx.destination);
-        } catch (x) { musicGain = null; }
+    if (want > 0) resumeAudioContext();
+    if (!musicBuf && !music) {
+      if (want <= 0 || musicLoading || musicDead || now < musicRetryAt) return;
+      if (actx && typeof fetch === 'function') {
+        musicLoading = true;
+        fetch(musicUrl()).then(function (r) {
+          if (!r.ok) throw new Error('http ' + r.status);
+          return r.arrayBuffer();
+        }).then(function (ab) {
+          return actx.decodeAudioData(ab).then(function (buf) {
+            musicLoading = false; musicErrors = 0; musicBuf = buf;
+          }, function () {
+            musicLoading = false; musicErrors = 0; initMusicElement();
+          });
+        }).catch(function () {
+          musicLoading = false;
+          if (++musicErrors >= 5) { musicErrors = 0; initMusicElement(); }
+          else musicRetryAt = Date.now() + 3000;
+        });
+        return;
       }
-      if (!musicGain) music.volume = 0;
+      initMusicElement();
     }
-    if (music.dead) return;
+    if (musicDead) return;
     musicVol += Math.max(-0.02, Math.min(0.01, want - musicVol));
-    if (musicVol <= 0) { musicVol = 0; if (!music.paused) music.pause(); return; }
+    if (musicVol <= 0) { pauseMusic(); return; }
+    if (musicBuf && actx) {
+      if (!musicGain) { musicGain = actx.createGain(); musicGain.connect(actx.destination); }
+      musicGain.gain.value = musicVol;
+      if (!musicSrc && actx.state === 'running' && musicBuf.duration > 0) {
+        var s = actx.createBufferSource();
+        s.buffer = musicBuf; s.loop = true;
+        s.connect(musicGain);
+        musicOffset = musicOffset % musicBuf.duration;
+        musicStartedAt = actx.currentTime;
+        s.start(0, musicOffset);
+        musicSrc = s;
+      }
+      return;
+    }
+    if (!music) return;
     if (musicGain) musicGain.gain.value = musicVol; else music.volume = musicVol;
-    if (music.paused) { var p = music.play(); if (p && p.catch) p.catch(function () {}); }
+    if (music.paused && !musicBlocked) {
+      var p = music.play();
+      if (p && p.then) p.then(function () { musicErrors = 0; }, function (e) {
+        if (e && e.name === 'NotAllowedError') musicBlocked = true;
+      });
+    }
   }
   function sfx(n) {
     if (!actx || !buffers[n] || !(ex.ha_flags() & 1)) return;
@@ -327,6 +416,7 @@
   function act(e) {
     if (!e || e === 'ok') return;
     if (e === 'settings') { syncOrientation(true); return; }
+    if (e.indexOf('sound:') === 0) { if (!(ex.ha_flags() & 1)) stopVoice(); return; }
     if (VOL[e]) return sfx(e);
     if (e.indexOf('vo:') === 0) return voiceCmd(e.slice(3));
     if (e.indexOf('copy:') === 0) {
@@ -420,8 +510,12 @@
   });
   document.addEventListener('visibilitychange', function () {
     if (!ready) return;
-    if (document.hidden) { ex.ha_flush(Date.now()); if (voice) voice.pause(); if (music && !music.dead) { music.pause(); musicVol = 0; } }
-    else { ex.ha_resume(Date.now()); if (voice && !userPaused && !voiceDone && !blocked) playVoice(voice, null); }
+    if (document.hidden) { ex.ha_flush(Date.now()); if (voice) voice.pause(); pauseMusic(); }
+    else {
+      ex.ha_resume(Date.now());
+      if (touched) resumeAudioContext();
+      if (voice && !userPaused && !voiceDone && !blocked) playVoice(voice, null);
+    }
   });
   window.addEventListener('pagehide', function () { if (ready) ex.ha_flush(Date.now()); });
 

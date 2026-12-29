@@ -1,0 +1,1 @@
+Fixed background music playback in Google Play bundles, audio focus interruptions, and transient errors.

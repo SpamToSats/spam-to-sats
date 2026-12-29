@@ -67,7 +67,7 @@ java -cp "$D8" com.android.tools.r8.D8 --release --min-api 26 --lib "$JAR_JAVAC"
 echo "== 5/6 package"
 cp android/AndroidManifest.xml "$STAGE/manifest/AndroidManifest.xml"
 aapt package -f -M "$STAGE/manifest/AndroidManifest.xml" -S android/res -A android/assets -I "$JAR_AAPT" \
-  -F "$STAGE/unsigned.apk" -0 ogg -0 wav -0 arsc
+  -F "$STAGE/unsigned.apk" -0 ogg -0 wav -0 m4a -0 arsc
 cp "$STAGE/dex/classes.dex" "$STAGE/classes.dex"
 cp target/aarch64-linux-android/release/libhash_atlas.so "$STAGE/lib/arm64-v8a/"
 (cd "$STAGE" && zip -q unsigned.apk classes.dex && zip -q -0 unsigned.apk lib/arm64-v8a/libhash_atlas.so)

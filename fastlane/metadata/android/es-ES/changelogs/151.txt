@@ -1,0 +1,1 @@
+Corregida la reproducción de música de fondo en paquetes de Google Play, interrupciones de foco de audio y errores transitorios.

@@ -55,7 +55,7 @@ function makeWorld(store, options = {}) {
     },
     set(t, k, v) { t[k] = v; return true; },
   });
-  const handlers = {}, windowHandlers = {};
+  const handlers = {}, windowHandlers = {}, docHandlers = {};
   const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0, addEventListener: (n, f) => { handlers[n] = f; }, setPointerCapture() {} };
   let raf = null, now = 1_800_000_000_000, ex = null;
   function element(tag) {
@@ -68,7 +68,7 @@ function makeWorld(store, options = {}) {
   }
   const body = element('body');
   const g = {
-    window: null, document: { body, createElement: element, getElementById: () => canvas, addEventListener() {}, hidden: false, fonts: { add() {} } },
+    window: null, document: { body, createElement: element, getElementById: () => canvas, addEventListener: (n, f) => { (docHandlers[n] ||= []).push(f); }, hidden: false, fonts: { add() {} } },
     navigator: { language: 'es-ES' }, performance: { now: () => now },
     requestAnimationFrame: f => { raf = f; }, setInterval: () => 0,
     TextEncoder, TextDecoder, Promise, Uint8Array, DataView, Math, Object, String, Error, console,
@@ -78,11 +78,13 @@ function makeWorld(store, options = {}) {
       setItem: (k, v) => { if (options.failWrite) throw new Error('QuotaExceededError'); store[k] = v; },
       removeItem: k => { if (options.failDelete) throw new Error('SecurityError'); delete store[k]; },
     },
-    fetch: async u => { if (options.loadDelay) await new Promise(r => setTimeout(r, options.loadDelay)); const b = fs.readFileSync(u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; },
+    fetch: options.fetch || (async u => { if (options.loadDelay) await new Promise(r => setTimeout(r, options.loadDelay)); const b = fs.readFileSync(u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }),
     Date: { now: () => now },
   };
-  g.window = Object.assign(g, { innerWidth: options.width || 390, innerHeight: options.height || 844, devicePixelRatio: options.dpr || 1, addEventListener: (n, f) => { windowHandlers[n] = f; }, alert: t => calls.alerts.push(t), ATLAS: { wasm: files, lang: options.lang || 'es', textsave: true } });
-  return { g, calls, handlers, options, get ex() { return ex; },
+  if (options.AudioContext) g.AudioContext = options.AudioContext;
+  if (options.Audio) g.Audio = options.Audio;
+  g.window = Object.assign(g, { innerWidth: options.width || 390, innerHeight: options.height || 844, devicePixelRatio: options.dpr || 1, addEventListener: (n, f) => { windowHandlers[n] = f; }, alert: t => calls.alerts.push(t), ATLAS: Object.assign({ wasm: files, lang: options.lang || 'es', textsave: true }, options.atlas || {}) });
+  return { g, calls, handlers, docHandlers, options, get ex() { return ex; },
     resize: (width, height, dpr = g.devicePixelRatio) => {
       Object.assign(g, { innerWidth: width, innerHeight: height, devicePixelRatio: dpr });
       windowHandlers.resize();
@@ -352,6 +354,68 @@ function settings(w) {
     }
   }
   console.log('ok: all mail/quiz answers, small-height scroll navigation and all top-level/More pages');
+  {
+    // Background music: survives transient network failure, starts after films via Web Audio,
+    // pauses with saved offset when hidden, and resumes an iOS 'interrupted' AudioContext.
+    let musicFetches = 0, startedOffsets = [], stoppedCount = 0, resumeCount = 0, activeGain = null;
+    let ctxState = 'suspended', ctxTime = 0;
+    class FakeAudioContext {
+      constructor() { this.destination = {}; }
+      get state() { return ctxState; }
+      get currentTime() { return ctxTime; }
+      resume() { resumeCount++; ctxState = 'running'; return Promise.resolve(); }
+      decodeAudioData() { return Promise.resolve({ duration: 160 }); }
+      createGain() { activeGain = { gain: { value: 0 }, connect() {} }; return activeGain; }
+      createBufferSource() {
+        return {
+          buffer: null, loop: false, connect() {}, disconnect() {},
+          start(when, offset) { startedOffsets.push(offset); },
+          stop() { stoppedCount++; },
+        };
+      }
+    }
+    const mw = await boot(
+      { 'hashatlas:prefs.json': JSON.stringify({ lang: 'en', reduced: true, autofilm: false, music: true }) },
+      {
+        lang: 'en',
+        atlas: { media: 'media/' },
+        AudioContext: FakeAudioContext,
+        fetch: async u => {
+          if (String(u).endsWith('music.m4a')) {
+            musicFetches++;
+            if (musicFetches === 1) return { ok: false, status: 503, arrayBuffer: async () => new ArrayBuffer(0) };
+            return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(16) };
+          }
+          if (String(u).endsWith('.wav')) return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) };
+          const b = fs.readFileSync(u);
+          return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
+        },
+      }
+    );
+    tapLabel(mw, 'Play');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(musicFetches, 1, 'initial music fetch attempted after user gesture');
+    assert.equal(startedOffsets.length, 0, 'failed first fetch waits for retry backoff');
+    mw.step(3200);
+    await new Promise(r => setTimeout(r, 20));
+    mw.step(200);
+    assert.equal(musicFetches, 2, 'music retries automatically after transient network failure');
+    assert.equal(startedOffsets.length, 1, 'music loop starts after retry succeeds');
+    assert(activeGain && activeGain.gain.value > 0, 'music gain fades in');
+    ctxTime = 42.5;
+    mw.g.document.hidden = true;
+    for (const fn of (mw.docHandlers.visibilitychange || [])) fn();
+    assert.equal(stoppedCount, 1, 'hiding tab stops buffer source');
+    ctxState = 'interrupted'; // iOS Safari/WKWebView post-interruption state
+    mw.g.document.hidden = false;
+    const resumesBefore = resumeCount;
+    for (const fn of (mw.docHandlers.visibilitychange || [])) fn();
+    assert(resumeCount > resumesBefore, 'visibility restore resumes interrupted AudioContext');
+    mw.step(200);
+    assert.equal(startedOffsets.length, 2, 'music restarts on return');
+    assert(Math.abs(startedOffsets[1] - 42.5) < 0.01, 'music resumes from saved playback offset');
+  }
+  console.log('ok: background music retry, Web Audio playback, offset resume and interrupted context recovery');
   console.log('ok: portrait, desktop, tablet, landscape phone, high-DPI input, resize cancellation and saved orientation');
   console.log('ok: frames painted', w.calls.frames, '· canvas calls per frame ≈', Math.round(w.calls.ops / Math.max(1, w.calls.frames)), '· stored keys', keys.join(', '), '· bytes stored', before);
   console.log('ok: async startup, web settings, quota rollback, recovery and rejected-save preservation');

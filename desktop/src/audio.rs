@@ -577,35 +577,43 @@ impl AudioEngine {
     }
 }
 
-fn run_audio_thread(mixer: Arc<Mutex<MixerInner>>) {
+fn try_platform_audio(mixer: &Arc<Mutex<MixerInner>>) -> bool {
     #[cfg(target_os = "linux")]
     {
-        if linux_audio::try_pulse(&mixer) || linux_audio::try_alsa(&mixer) {
-            return;
+        if linux_audio::try_pulse(mixer) || linux_audio::try_alsa(mixer) {
+            return true;
         }
     }
     #[cfg(target_os = "windows")]
     {
-        if win_audio::try_winmm(&mixer) {
-            return;
+        if win_audio::try_winmm(mixer) {
+            return true;
         }
     }
-    // Silent fallback clock so narration positions still advance at real-time speed if no audio device exists.
+    false
+}
+
+fn run_audio_thread(mixer: Arc<Mutex<MixerInner>>) {
     let mut buf = vec![0i16; 960 * 2];
     let step = Duration::from_millis(20);
-    let mut next = Instant::now() + step;
     loop {
-        {
-            let mut m = mixer.lock().unwrap_or_else(|e| e.into_inner());
-            m.mix_into(&mut buf);
+        let _ = try_platform_audio(&mixer);
+        // Silent fallback clock (~2 s before retrying device reconnection) so narration
+        // positions still advance at real-time speed while no audio device is available.
+        let mut next = Instant::now() + step;
+        for _ in 0..100 {
+            {
+                let mut m = mixer.lock().unwrap_or_else(|e| e.into_inner());
+                m.mix_into(&mut buf);
+            }
+            let now = Instant::now();
+            if next > now {
+                thread::sleep(next - now);
+            } else {
+                next = now;
+            }
+            next += step;
         }
-        let now = Instant::now();
-        if next > now {
-            thread::sleep(next - now);
-        } else {
-            next = now;
-        }
-        next += step;
     }
 }
 
@@ -817,7 +825,18 @@ mod win_audio {
             fdw_open: u32,
         ) -> u32;
         fn waveOutPrepareHeader(hwo: usize, pwh: *mut WaveHdr, cbwh: u32) -> u32;
+        fn waveOutUnprepareHeader(hwo: usize, pwh: *mut WaveHdr, cbwh: u32) -> u32;
         fn waveOutWrite(hwo: usize, pwh: *mut WaveHdr, cbwh: u32) -> u32;
+        fn waveOutReset(hwo: usize) -> u32;
+        fn waveOutClose(hwo: usize) -> u32;
+    }
+
+    unsafe fn cleanup_winmm(hwo: usize, headers: &mut [Box<WaveHdr>], prepared: usize, hdr_size: u32) {
+        let _ = waveOutReset(hwo);
+        for h in headers.iter_mut().take(prepared) {
+            let _ = waveOutUnprepareHeader(hwo, h.as_mut(), hdr_size);
+        }
+        let _ = waveOutClose(hwo);
     }
 
     const WAVE_MAPPER: u32 = u32::MAX;
@@ -860,6 +879,7 @@ mod win_audio {
             let hdr_size = std::mem::size_of::<WaveHdr>() as u32;
             for i in 0..BUFS {
                 if waveOutPrepareHeader(hwo, headers[i].as_mut(), hdr_size) != 0 {
+                    cleanup_winmm(hwo, &mut headers, i, hdr_size);
                     return false;
                 }
                 {
@@ -867,6 +887,7 @@ mod win_audio {
                     m.mix_into(&mut pcm_buffers[i]);
                 }
                 if waveOutWrite(hwo, headers[i].as_mut(), hdr_size) != 0 {
+                    cleanup_winmm(hwo, &mut headers, i + 1, hdr_size);
                     return false;
                 }
             }
@@ -882,6 +903,7 @@ mod win_audio {
                         }
                         headers[i].dw_flags &= !WHDR_DONE;
                         if waveOutWrite(hwo, headers[i].as_mut(), hdr_size) != 0 {
+                            cleanup_winmm(hwo, &mut headers, BUFS, hdr_size);
                             return false;
                         }
                         wrote_any = true;

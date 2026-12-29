@@ -36,7 +36,7 @@ def br(data: bytes) -> int:
 def complete_page(wasm: bytes, js: str) -> tuple[str, dict]:
     """Embed exact asset bytes; only their URLs change, never their encoding."""
     assets, manifest = {}, {}
-    types = {".ttf": "font/ttf", ".wav": "audio/wav", ".ogg": "audio/ogg", ".txt": "text/plain;charset=utf-8", ".json": "application/json"}
+    types = {".ttf": "font/ttf", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".txt": "text/plain;charset=utf-8", ".json": "application/json"}
     for folder in ("fonts", "media", "vo"):
         base = Path(ROOT) / "android/assets" / folder
         for file in sorted(base.rglob("*")):

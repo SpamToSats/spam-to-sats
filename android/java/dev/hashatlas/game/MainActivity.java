@@ -55,8 +55,9 @@ public final class MainActivity extends Activity {
     private MediaPlayer voice;
     private MediaPlayer music;
     private boolean musicPrepared, musicFailed;
+    private int musicErrors;
     private float musicVol;
-    private long musicAt;
+    private long musicAt, musicRetryAt;
     private boolean voicePrepared, voiceDone;
     private float voiceRate = 1.0f;
     private AudioManager audioManager;
@@ -162,7 +163,10 @@ public final class MainActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
-        if (has && ready) applyFullscreen();
+        if (has) {
+            if (!focusHeld) focusDucked = false;
+            if (ready) applyFullscreen();
+        }
     }
     /**
      * The room tone follows the game: which loop, how loud and how fast come
@@ -193,27 +197,55 @@ public final class MainActivity extends Activity {
         sfx.setVolume(roomStream, roomVol, roomVol);
         sfx.setRate(roomStream, Math.max(0.5f, Math.min(2f, rate)));
     }
+    private void setMusicSource(MediaPlayer p) throws IOException {
+        try (AssetFileDescriptor fd = getAssets().openFd("media/music.m4a")) {
+            p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+        } catch (IOException compressed) {
+            // Fallback if an APK/AAB compressed music.m4a: stream once to cache and play from file.
+            File cached = new File(getCacheDir(), "music.m4a");
+            if (!cached.isFile() || cached.length() == 0) {
+                File tmp = new File(getCacheDir(), "music.m4a.tmp");
+                try (InputStream in = getAssets().open("media/music.m4a");
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    byte[] b = new byte[16384];
+                    for (int n; (n = in.read(b)) >= 0; ) out.write(b, 0, n);
+                }
+                if (!tmp.renameTo(cached)) cached = tmp;
+            }
+            try (FileInputStream fis = new FileInputStream(cached)) {
+                p.setDataSource(fis.getFD());
+            }
+        }
+    }
+    private void failMusic(long now, String detail, Throwable t) {
+        if (t != null) android.util.Log.w("SpamToSats", "music " + detail, t);
+        else android.util.Log.w("SpamToSats", "music " + detail);
+        stopMusic();
+        if (++musicErrors >= 5) musicFailed = true;
+        else musicRetryAt = now + 3000L;
+    }
     /**
      * Background music: one looping track whose volume comes from
      * Native.music(). It fades in and out, and rests while it is silent.
      */
-    private void musicTone() {
+    private void musicTone(long now) {
         float want = paused || !ready || busy || focusDucked ? 0f : Native.music() / 100f;
         if (music == null) {
-            if (want <= 0f || musicFailed) return;
+            if (want <= 0f || musicFailed || now < musicRetryAt) return;
             MediaPlayer p = new MediaPlayer();
-            try (AssetFileDescriptor fd = getAssets().openFd("media/music.m4a")) {
+            try {
                 p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-                p.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                setMusicSource(p);
                 p.setLooping(true);
                 p.setVolume(0f, 0f);
-                p.setOnPreparedListener(m -> { if (music == m) musicPrepared = true; });
-                p.setOnErrorListener((m, w, x) -> { if (music == m) { stopMusic(); musicFailed = true; } return true; });
+                p.setOnPreparedListener(m -> { if (music == m) { musicPrepared = true; musicErrors = 0; } });
+                p.setOnErrorListener((m, w, x) -> { if (music == m) failMusic(System.currentTimeMillis(), "error " + w + "/" + x, null); return true; });
                 music = p; musicPrepared = false; musicVol = 0f;
                 p.prepareAsync();
             } catch (Exception e) {
                 try { p.release(); } catch (Exception ignored) {}
-                music = null; musicFailed = true;
+                music = null;
+                failMusic(now, "prepare", e);
             }
             return;
         }
@@ -223,7 +255,7 @@ public final class MainActivity extends Activity {
             if (musicVol <= 0f) { musicVol = 0f; if (music.isPlaying()) music.pause(); return; }
             music.setVolume(musicVol, musicVol);
             if (!music.isPlaying()) music.start();
-        } catch (IllegalStateException e) { stopMusic(); }
+        } catch (IllegalStateException e) { failMusic(now, "state", e); }
     }
     private void pauseMusic() {
         musicVol = 0f;
@@ -306,6 +338,12 @@ public final class MainActivity extends Activity {
     // ---- Narration ----------------------------------------------------
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                if (audioManager != null && voiceFocus != null && focusHeld) {
+                    try { audioManager.abandonAudioFocusRequest(voiceFocus); } catch (Exception ignored) {}
+                }
+                focusHeld = false;
+            }
             focusDucked = true;
             if (voice != null && voicePrepared && voice.isPlaying()) voice.pause();
             stopRoomTone();
@@ -427,7 +465,7 @@ public final class MainActivity extends Activity {
     }
     /** Narration position for the game clock: -1 = none, so the game uses its own clock. */
     private long voicePos() {
-        if (voice == null) return -1;
+        if (voice == null || (focusDucked && !userPaused)) return -1;
         if (!voicePrepared) return 0;
         if (voiceDone) return 1_000_000_000L;
         try { return voice.getCurrentPosition(); } catch (IllegalStateException e) { return -1; }
@@ -460,6 +498,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         paused = false;
+        if (!focusHeld) focusDucked = false;
         NodeAlert.cancel(this);
         askNotifications();
         if (ready && pausedAt > 0) {
@@ -655,6 +694,7 @@ public final class MainActivity extends Activity {
                     a11yFocus = -1; a11ySend(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED); return true;
                 }
                 if (action == AccessibilityNodeInfo.ACTION_CLICK && ready && !busy) {
+                    if (!focusHeld) focusDucked = false;
                     a11ySend(id, AccessibilityEvent.TYPE_VIEW_CLICKED);
                     // The same path as a finger on the middle of the control.
                     act(Native.down((r.exactCenterX() - offX) / scale, (r.exactCenterY() - offY) / scale, System.currentTimeMillis()));
@@ -735,7 +775,7 @@ public final class MainActivity extends Activity {
             long now = System.currentTimeMillis();
             p.setShader(null);
             roomTone(now);
-            if (now - musicAt >= 100) { musicAt = now; musicTone(); }
+            if (now - musicAt >= 100) { musicAt = now; musicTone(now); }
             if (ready && !busy) {
                 try {
                     if (DrawList.play(Native.frameViewport(logicalW, logicalH, now, voicePos()), this) < 0)
@@ -829,6 +869,7 @@ public final class MainActivity extends Activity {
             int id = ev.getPointerId(idx);
             long now = System.currentTimeMillis();
             if (action == MotionEvent.ACTION_DOWN) {
+                if (!focusHeld) focusDucked = false;
                 flingV = 0;
                 if (tracker != null) tracker.recycle();
                 tracker = android.view.VelocityTracker.obtain();

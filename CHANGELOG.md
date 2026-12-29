@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.20] - 2026-12-29
+
+### Fixed
+- **Background music playback reliability across Android, Web, iOS, and Desktop**:
+  - **Android / Google Play (`.aab` & `.apk`)**: Kept `assets/media/music.m4a` uncompressed in `BundleConfig.json` (`bundle.sh`) and `aapt` (`build.sh`), added a cache-file fallback if an asset is compressed, fixed permanent `AUDIOFOCUS_LOSS` leaving `focusDucked` wedged and silencing music/narration, and added automatic retry backoff on transient `MediaPlayer` errors.
+  - **Web & iOS (`WKWebView` / Safari)**: Switched background music to gapless Web Audio (`AudioBufferSourceNode`) with `<audio>` fallback so music starts reliably after long cinematics or offline catch-up without `NotAllowedError`, preserves playback position across tab switches/cinematics, resumes iOS `'interrupted'` `AudioContext` states, retries transient network failures, and supports HTTP `Range` (`206 Partial Content`) in `BundleSchemeHandler` plus `music.m4a` embedding in `--complete` single-file HTML builds.
+  - **Desktop (Linux & Windows)**: Added automatic audio device reconnection every ~2 seconds if headphones/Bluetooth disconnect or PipeWire/PulseAudio/WinMM restarts mid-session.
+
 ## [1.0.19] - 2026-12-25
 
 ### Changed
